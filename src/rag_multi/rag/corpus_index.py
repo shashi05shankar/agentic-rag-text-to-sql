@@ -80,9 +80,18 @@ class CorpusIndex:
         )
         return len(chunks)
 
+    def embed_query(self, query: str) -> list[float]:
+        """Embed a query once so callers can reuse it across multiple filtered retrievals."""
+        return self._embeddings.embed_query(query)
+
     def retrieve(self, query: str, k: int = 6, *,
-                 doc_ids: Iterable[str] | None = None) -> list[RetrievedDocumentChunk]:
-        """Retrieve top-k chunks, optionally restricted to `doc_ids` (one, some, or all)."""
+                 doc_ids: Iterable[str] | None = None,
+                 query_embedding: list[float] | None = None) -> list[RetrievedDocumentChunk]:
+        """Retrieve top-k chunks, optionally restricted to `doc_ids` (one, some, or all).
+
+        Pass a precomputed `query_embedding` (from `embed_query`) to avoid re-embedding the
+        same query across per-document retrievals (the multi-document path does this).
+        """
         total = self.count()
         if total == 0:
             return []
@@ -90,9 +99,9 @@ class CorpusIndex:
         if doc_ids is not None:
             ids = list(doc_ids)
             where = {"doc_id": ids[0]} if len(ids) == 1 else {"doc_id": {"$in": ids}}
+        vector = query_embedding if query_embedding is not None else self._embeddings.embed_query(query)
         result = self._collection.query(
-            query_embeddings=[self._embeddings.embed_query(query)],
-            n_results=min(k, total), where=where,
+            query_embeddings=[vector], n_results=min(k, total), where=where,
         )
         out: list[RetrievedDocumentChunk] = []
         for cid, doc, meta, dist in zip(

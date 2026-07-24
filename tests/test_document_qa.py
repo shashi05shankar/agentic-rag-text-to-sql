@@ -105,6 +105,49 @@ def test_multi_document_agent_cites_each_document() -> None:
     assert "invoice.pdf" in system.content and "receipt.pdf" in system.content
 
 
+def test_confidence_labels() -> None:
+    from rag_multi.agents.document_qa import _confidence
+
+    assert _confidence([]) == (0.0, "none")
+    assert _confidence([0.82, 0.3])[1] == "high"
+    assert _confidence([0.61])[1] == "medium"
+    assert _confidence([0.2])[1] == "low"
+
+
+def test_answer_reports_retrieval_confidence() -> None:
+    doc, view = _document_and_index()
+    model = ScriptedModel([AIMessage(content="INV-42.")])
+    # Querying a chunk's exact text reproduces its vector -> top similarity ~1.0 -> high.
+    result = DocumentQAAgent(model, view, doc).answer("Invoice Number: INV-42")
+    assert result.confidence >= 0.9
+    assert result.confidence_label == "high"
+
+
+def test_multidoc_embeds_query_once() -> None:
+    from rag_multi.agents.document_qa import MultiDocumentQAAgent
+
+    class _CountingEmbeddings(DeterministicFakeEmbeddings):
+        def __init__(self) -> None:
+            super().__init__()
+            self.query_calls = 0
+
+        def embed_query(self, text: str) -> list[float]:
+            self.query_calls += 1
+            return super().embed_query(text)
+
+    emb = _CountingEmbeddings()
+    corpus = CorpusIndex.open(embeddings=emb, collection_name=f"perf_{uuid4().hex}")
+    docs = []
+    for name in ("a", "b", "c"):
+        corpus.add([DocumentChunk(chunk_id=f"{name}::0", doc_id=name, text=name, page=1, index=0)])
+        docs.append(IngestedDocument(doc_id=name, filename=f"{name}.pdf", file_type="pdf",
+                                     page_count=1, full_text="", pages=[""], structured=None,
+                                     chunk_count=1))
+    MultiDocumentQAAgent(ScriptedModel([AIMessage(content="ok")]), corpus, docs).answer("q")
+    # One embed for three documents (not three) — the perf optimization.
+    assert emb.query_calls == 1
+
+
 def test_without_thread_id_no_memory() -> None:
     from langgraph.checkpoint.memory import MemorySaver
 

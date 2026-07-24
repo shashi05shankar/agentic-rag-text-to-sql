@@ -167,3 +167,23 @@ def test_ingest_docx_end_to_end(tmp_path) -> None:
     assert document.file_type == "word"
     assert "Quarterly Report" in document.full_text
     assert document.chunk_count > 0 and len(chunks) == document.chunk_count
+
+
+def test_ingest_every_offline_type(tmp_path) -> None:
+    """Comprehensive sweep: each offline-parseable type ingests into chunks + a doc."""
+    csv = tmp_path / "a.csv"
+    pd.DataFrame({"X": [1, 2]}).to_csv(csv, index=False)
+    xlsx = tmp_path / "b.xlsx"
+    pd.DataFrame({"Y": [3, 4]}).to_excel(xlsx, index=False)
+    docx = tmp_path / "c.docx"
+    _make_docx(docx)
+    pptx = tmp_path / "d.pptx"
+    _make_pptx(pptx)
+
+    expected = {"a.csv": "csv", "b.xlsx": "excel", "c.docx": "word", "d.pptx": "powerpoint"}
+    for path in (csv, xlsx, docx, pptx):
+        document, chunks = ingest_file(path=path, filename=path.name)
+        assert document.file_type == expected[path.name]
+        assert document.chunk_count > 0
+        assert len(chunks) == document.chunk_count
+        assert all(c.doc_id == document.doc_id for c in chunks)

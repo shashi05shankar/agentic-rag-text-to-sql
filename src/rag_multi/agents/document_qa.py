@@ -60,6 +60,18 @@ class DocumentAnswer(BaseModel):
     sources: list[SourceCitation] = Field(default_factory=list)
     retrieved: int = 0
     processing_time_s: float = 0.0
+    # Retrieval confidence: the best passage-to-query cosine similarity (0-1). It reflects
+    # how well the retrieved context matches the question, not a guarantee of correctness.
+    confidence: float = 0.0
+    confidence_label: str = "none"
+
+
+def _confidence(scores: list[float]) -> tuple[float, str]:
+    if not scores:
+        return 0.0, "none"
+    top = round(max(0.0, min(1.0, max(scores))), 3)
+    label = "high" if top >= 0.7 else "medium" if top >= 0.5 else "low"
+    return top, label
 
 
 class DocumentQAAgent:
@@ -117,11 +129,13 @@ class DocumentQAAgent:
         final = graph.invoke({"messages": [HumanMessage(content=question)]}, config)
         answer_text = next(
             (m.content for m in reversed(final["messages"]) if isinstance(m, AIMessage)), "")
+        confidence, label = _confidence([h.score for h in sink])
         return DocumentAnswer(
             answer=answer_text if isinstance(answer_text, str) else str(answer_text),
             sources=_dedupe_sources(sink),
             retrieved=len(sink),
             processing_time_s=round(time.perf_counter() - started, 3),
+            confidence=confidence, confidence_label=label,
         )
 
 
@@ -159,9 +173,12 @@ class MultiDocumentQAAgent:
     def _build_graph(self, sink: list, *, checkpointer: Any | None) -> Any:
         def retrieve(state: QAState) -> dict[str, str]:
             question = _last_question(state["messages"])
+            # Embed the query ONCE and reuse it across every per-document retrieval.
+            query_vec = self.corpus.embed_query(question)
             blocks: list[str] = []
             for doc in self.documents:
-                for hit in self.corpus.retrieve(question, k=self.per_doc_k, doc_ids=[doc.doc_id]):
+                for hit in self.corpus.retrieve(question, k=self.per_doc_k,
+                                                doc_ids=[doc.doc_id], query_embedding=query_vec):
                     sink.append((doc, hit))
                     page = hit.page if hit.page is not None else "?"
                     blocks.append(f"[{doc.filename} · page {page}] {hit.text}")
@@ -191,11 +208,13 @@ class MultiDocumentQAAgent:
         final = graph.invoke({"messages": [HumanMessage(content=question)]}, config)
         answer_text = next(
             (m.content for m in reversed(final["messages"]) if isinstance(m, AIMessage)), "")
+        confidence, label = _confidence([hit.score for _, hit in sink])
         return DocumentAnswer(
             answer=answer_text if isinstance(answer_text, str) else str(answer_text),
             sources=_dedupe_multi_sources(sink),
             retrieved=len(sink),
             processing_time_s=round(time.perf_counter() - started, 3),
+            confidence=confidence, confidence_label=label,
         )
 
 

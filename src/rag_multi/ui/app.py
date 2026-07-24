@@ -195,17 +195,25 @@ def _chat_ui(*, store: str, key: str, ask) -> None:
                 "role": "assistant", "content": result["answer"],
                 "retrieved": result.get("retrieved", 0),
                 "processing_time_s": result.get("processing_time_s", 0),
+                "confidence": result.get("confidence", 0.0),
+                "confidence_label": result.get("confidence_label", "none"),
                 "sources": result.get("sources", []),
             }
             _render_meta(entry)
         history.append(entry)
 
 
+_CONFIDENCE_ICON = {"high": "🟢", "medium": "🟡", "low": "🔴", "none": "⚪"}
+
+
 def _render_meta(msg: dict) -> None:
     if msg["role"] != "assistant":
         return
-    st.caption(f"retrieved {msg.get('retrieved', 0)} passages · "
-               f"{msg.get('processing_time_s', 0)}s")
+    label = msg.get("confidence_label", "none")
+    st.caption(
+        f"{_CONFIDENCE_ICON.get(label, '⚪')} confidence {label} "
+        f"({msg.get('confidence', 0.0)}) · retrieved {msg.get('retrieved', 0)} passages · "
+        f"{msg.get('processing_time_s', 0)}s")
     if msg.get("sources"):
         with st.expander("Sources"):
             for s in msg["sources"]:
