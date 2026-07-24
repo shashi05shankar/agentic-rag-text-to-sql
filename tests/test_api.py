@@ -72,6 +72,32 @@ def test_explain_requires_key_then_works_with_override(app_and_data) -> None:
         app.dependency_overrides.clear()
 
 
+def test_explain_uploaded_with_override(app_and_data) -> None:
+    app, _ = app_and_data
+    client = TestClient(app)
+    payload = {
+        "document": {
+            "doc_type": "receipt", "primary_entity": "FreshCart Market",
+            "total": "42.00", "currency": "USD",
+            "lines": [{"description": "Bananas", "amount": "42.00"}],
+        },
+        "question": "Why was I charged $42?",
+    }
+    assert client.post("/api/v1/explain-uploaded", json=payload).status_code == 503
+
+    def _fake_explainer():
+        model = ScriptedModel([AIMessage(content="That is a groceries charge from FreshCart.")])
+        return ChargeExplainer(model, loaded_warehouse(), fake_retriever())
+
+    app.dependency_overrides[deps.require_explainer] = _fake_explainer
+    try:
+        ok = client.post("/api/v1/explain-uploaded", json=payload)
+        assert ok.status_code == 200
+        assert "groceries" in ok.json()["answer"].lower()
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_extract_requires_key_then_works_with_override(app_and_data) -> None:
     app, data_dir = app_and_data
     client = TestClient(app)

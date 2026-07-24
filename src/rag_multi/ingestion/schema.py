@@ -76,6 +76,29 @@ class CanonicalDocument(BaseModel):
     lines: list[CanonicalLine]
 
 
+def extracted_to_canonical(extracted: ExtractedDocument, doc_id: str = "uploaded") -> CanonicalDocument:
+    """Adapt a vision-extracted document into the canonical view the agent consumes.
+
+    Extraction may omit the date/total; fall back to sensible defaults so an uploaded
+    document is still explainable. Per-line vendor defaults to the primary entity.
+    """
+    from datetime import date as _date
+
+    return CanonicalDocument(
+        doc_id=doc_id,
+        doc_type=extracted.doc_type,
+        primary_entity=extracted.primary_entity or "Unknown",
+        document_date=extracted.document_date or _date.today(),
+        total=extracted.total if extracted.total is not None else Decimal("0"),
+        currency=extracted.currency,
+        lines=[
+            CanonicalLine(description=li.description, amount=li.amount,
+                          vendor=extracted.primary_entity)
+            for li in extracted.lines
+        ],
+    )
+
+
 def to_canonical(doc: Document) -> CanonicalDocument:
     """Flatten a ground-truth document into the comparable canonical view."""
     if isinstance(doc, CreditCardStatement):

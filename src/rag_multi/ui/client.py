@@ -52,3 +52,7 @@ class ApiClient:
     def extract(self, filename: str, data: bytes, content_type: str) -> dict[str, Any]:
         return self._unwrap(self._client.post(
             "/api/v1/extract", files={"file": (filename, data, content_type)}))
+
+    def explain_uploaded(self, document: dict[str, Any], question: str) -> dict[str, Any]:
+        return self._unwrap(self._client.post(
+            "/api/v1/explain-uploaded", json={"document": document, "question": question}))

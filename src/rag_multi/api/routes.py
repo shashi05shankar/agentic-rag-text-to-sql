@@ -13,9 +13,13 @@ from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from rag_multi.agents.agent import ChargeExplainer
 from rag_multi.agents.state import AgentResult
 from rag_multi.api.deps import get_catalog, require_explainer, require_extractor
-from rag_multi.api.schemas import DocumentSummary, ExplainRequest
+from rag_multi.api.schemas import DocumentSummary, ExplainRequest, ExplainUploadedRequest
 from rag_multi.generation.render import rasterize
-from rag_multi.ingestion.schema import CanonicalDocument, ExtractedDocument
+from rag_multi.ingestion.schema import (
+    CanonicalDocument,
+    ExtractedDocument,
+    extracted_to_canonical,
+)
 
 router = APIRouter()
 
@@ -69,8 +73,18 @@ def explain(
     request: Request,
     explainer: ChargeExplainer = Depends(require_explainer),
 ) -> AgentResult:
-    """Explain a charge on a known document."""
+    """Explain a charge on a known (catalog) document."""
     doc = request.app.state.catalog.get(req.doc_id)
     if doc is None:
         raise HTTPException(status_code=404, detail=f"Unknown doc_id: {req.doc_id!r}")
     return explainer.explain(req.question, document=doc)
+
+
+@router.post("/explain-uploaded", response_model=AgentResult)
+def explain_uploaded(
+    req: ExplainUploadedRequest,
+    explainer: ChargeExplainer = Depends(require_explainer),
+) -> AgentResult:
+    """Explain a charge on an ad-hoc, just-uploaded (extracted) document."""
+    canonical = extracted_to_canonical(req.document)
+    return explainer.explain(req.question, document=canonical)

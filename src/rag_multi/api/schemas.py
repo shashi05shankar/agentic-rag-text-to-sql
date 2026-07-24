@@ -9,6 +9,8 @@ from decimal import Decimal
 
 from pydantic import BaseModel
 
+from rag_multi.ingestion.schema import ExtractedDocument
+
 
 class DocumentSummary(BaseModel):
     doc_id: str
@@ -22,6 +24,13 @@ class DocumentSummary(BaseModel):
 
 class ExplainRequest(BaseModel):
     doc_id: str
+    question: str
+
+
+class ExplainUploadedRequest(BaseModel):
+    """Ask about an ad-hoc, just-uploaded document (not in the catalog)."""
+
+    document: ExtractedDocument
     question: str
 
 

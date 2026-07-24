@@ -81,17 +81,46 @@ def _explain_view(client: ApiClient) -> None:
 
 
 def _extract_view(client: ApiClient) -> None:
-    st.write("Upload a statement, invoice, or receipt (PDF or image) to extract its fields.")
+    st.write("Upload a statement, invoice, or receipt (PDF or image), then ask about its charges.")
     upload = st.file_uploader("Document", type=["pdf", "png", "jpg", "jpeg", "webp"])
+
     if upload is not None and st.button("Extract", type="primary"):
         try:
-            with st.spinner("Reading the document..."):
-                result = client.extract(upload.name, upload.getvalue(),
-                                        upload.type or "application/octet-stream")
+            with st.spinner("Reading the document with vision..."):
+                st.session_state["uploaded_doc"] = client.extract(
+                    upload.name, upload.getvalue(), upload.type or "application/octet-stream")
+                st.session_state["uploaded_name"] = upload.name
         except ApiError as exc:
-            st.error(f"{exc.detail}")
+            st.error(exc.detail)
             return
-        st.json(result)
+
+    doc = st.session_state.get("uploaded_doc")
+    if not doc:
+        return
+
+    st.success(
+        f"Extracted **{doc.get('doc_type')}** · {doc.get('primary_entity')} · "
+        f"total {doc.get('total')} {doc.get('currency', '')}"
+    )
+    with st.expander("Extracted fields", expanded=False):
+        st.json(doc)
+
+    st.markdown("#### Ask about this document")
+    question = st.text_input("Your question", key="uploaded_q",
+                             placeholder="Why was I charged this fee? / What is the largest charge?")
+    if st.button("Ask", key="uploaded_ask", type="primary") and question:
+        try:
+            with st.spinner("Reasoning over your charge..."):
+                result = client.explain_uploaded(doc, question)
+        except ApiError as exc:
+            st.error(exc.detail)
+            return
+        st.markdown("### Answer")
+        st.write(result["answer"])
+        if result.get("tools_used"):
+            st.caption("Tools used: " + ", ".join(result["tools_used"]))
+        if result.get("citations"):
+            st.markdown("**Sources:** " + " · ".join(f"`{c}`" for c in result["citations"]))
 
 
 if __name__ == "__main__":
