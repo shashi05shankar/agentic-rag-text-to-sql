@@ -27,7 +27,8 @@ from rag_multi.api.deps import (
 )
 from rag_multi.api.schemas import AskRequest, UploadSummary
 from rag_multi.documents.ingest import ingest_file
-from rag_multi.ingestion.document import IngestedDocument, UnsupportedFileTypeError
+from rag_multi.ingestion.document import IngestedDocument
+from rag_multi.ingestion.parsers import UnsupportedFileTypeError
 
 router = APIRouter()
 

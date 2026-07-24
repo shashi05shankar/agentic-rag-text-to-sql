@@ -89,8 +89,9 @@ def _document_qa_view(client: ApiClient) -> None:
         "billing address, totals, line items, summaries…)."
     )
 
-    upload = st.file_uploader("Upload document", type=["pdf", "png", "jpg", "jpeg", "webp"],
-                              key="doc_upload")
+    upload = st.file_uploader(
+        "Upload document", key="doc_upload",
+        type=["pdf", "png", "jpg", "jpeg", "webp", "csv", "xlsx"])
     if upload is not None and st.button("Ingest", type="primary"):
         try:
             with st.spinner("Ingesting & indexing the full document…"):

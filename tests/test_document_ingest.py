@@ -1,27 +1,14 @@
-"""Ingestion preserves the FULL document text + builds a populated index (offline)."""
+"""Ingestion orchestration: preserves full text + indexes; routes via the parser registry."""
 from __future__ import annotations
+
+import pytest
 
 from rag_multi.core.embeddings import DeterministicFakeEmbeddings
 from rag_multi.documents.ingest import ingest_file
 from rag_multi.generation.generator import generate_records
 from rag_multi.generation.persona import load_persona
 from rag_multi.generation.render import render_pdf
-from rag_multi.ingestion.document import UnsupportedFileTypeError, detect_file_type
-
-
-def test_detect_file_type() -> None:
-    assert detect_file_type("a.pdf") == "pdf"
-    assert detect_file_type("a.PNG") == "image"
-    assert detect_file_type("a.jpg") == "image"
-
-
-def test_unsupported_type_names_future_phase() -> None:
-    try:
-        detect_file_type("data.xlsx")
-    except UnsupportedFileTypeError as exc:
-        assert "later phase" in str(exc)
-    else:
-        raise AssertionError("expected UnsupportedFileTypeError")
+from rag_multi.ingestion.parsers import UnsupportedFileTypeError
 
 
 def test_ingest_pdf_preserves_full_text_and_indexes(tmp_path) -> None:
@@ -34,12 +21,18 @@ def test_ingest_pdf_preserves_full_text_and_indexes(tmp_path) -> None:
         embeddings=DeterministicFakeEmbeddings(), vision_model=None, extractor=None,
     )
 
-    # The full text is preserved (not discarded) and contains fields absent from the
-    # tiny structured schema — e.g. the invoice number.
+    # Full text preserved (contains fields absent from the tiny structured schema).
     assert document.file_type == "pdf"
     assert document.page_count >= 1
     assert invoice.invoice_number in document.full_text
     assert invoice.vendor in document.full_text
-    # Chunks were embedded into the per-document index.
+    # Chunks embedded into the per-document index.
     assert document.chunk_count > 0
     assert index.count() == document.chunk_count
+
+
+def test_ingest_unsupported_type_raises(tmp_path) -> None:
+    f = tmp_path / "notes.docx"
+    f.write_bytes(b"placeholder")
+    with pytest.raises(UnsupportedFileTypeError):
+        ingest_file(path=f, filename="notes.docx", embeddings=DeterministicFakeEmbeddings())

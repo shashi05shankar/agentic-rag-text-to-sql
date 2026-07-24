@@ -38,6 +38,10 @@ dependencies = [
     "python-multipart>=0.0.9",   # form/file uploads
     "httpx>=0.27",               # UI -> API client
     "streamlit>=1.40",
+    # Enterprise Phase 3 — tabular parsers
+    "pandas>=2.0",               # Excel/CSV dataframes
+    "openpyxl>=3.1",             # .xlsx reader
+    "tabulate>=0.9",             # dataframe -> markdown tables
 ]
 
 [project.optional-dependencies]
