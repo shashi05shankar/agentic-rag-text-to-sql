@@ -1,0 +1,92 @@
+"""
+Purpose:        API routes for the document-RAG capability: ingest, ask, library.
+Endpoints (mounted under /api/v1):
+    POST   /uploads               upload+ingest a PDF/image -> UploadSummary
+    GET    /uploads               list ingested documents (library)
+    GET    /uploads/{doc_id}      one library entry
+    DELETE /uploads/{doc_id}      remove a document + its index
+    POST   /uploads/{doc_id}/ask  RAG question answering over the document
+Dependencies:   fastapi; api.deps, api.schemas; documents.ingest, agents.document_qa.
+Future extensions: re-index endpoint; multi-document ask (Phase 5).
+
+Additive: does not modify the existing /documents, /extract, /explain* routes.
+"""
+from __future__ import annotations
+
+import tempfile
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+
+from rag_multi.agents.document_qa import DocumentAnswer, DocumentQAAgent
+from rag_multi.api.deps import get_document_store, require_ingest_deps, require_qa_model
+from rag_multi.api.schemas import AskRequest, UploadSummary
+from rag_multi.documents.ingest import ingest_file
+from rag_multi.ingestion.document import IngestedDocument, UnsupportedFileTypeError
+
+router = APIRouter()
+
+
+def _summary(doc: IngestedDocument) -> UploadSummary:
+    return UploadSummary(
+        doc_id=doc.doc_id, filename=doc.filename, file_type=doc.file_type,
+        page_count=doc.page_count, chunk_count=doc.chunk_count,
+        has_structured=doc.structured is not None, created_at=doc.created_at,
+    )
+
+
+@router.post("/uploads", response_model=UploadSummary)
+async def upload(
+    file: UploadFile = File(...),
+    deps=Depends(require_ingest_deps),
+    store=Depends(get_document_store),
+) -> UploadSummary:
+    """Ingest an uploaded PDF or image into a preserved, indexed document."""
+    embeddings, vision_model, extractor = deps
+    data = await file.read()
+    suffix = Path(file.filename or "upload").suffix or ".bin"
+    with tempfile.TemporaryDirectory() as td:
+        src = Path(td) / f"upload{suffix}"
+        src.write_bytes(data)
+        try:
+            document, index = ingest_file(
+                path=src, filename=file.filename or f"upload{suffix}",
+                embeddings=embeddings, vision_model=vision_model, extractor=extractor,
+            )
+        except UnsupportedFileTypeError as exc:
+            raise HTTPException(status_code=415, detail=str(exc)) from exc
+    store.add(document, index)
+    return _summary(document)
+
+
+@router.get("/uploads", response_model=list[UploadSummary])
+def list_uploads(store=Depends(get_document_store)) -> list[UploadSummary]:
+    return [_summary(d) for d in store.list()]
+
+
+@router.get("/uploads/{doc_id}", response_model=UploadSummary)
+def get_upload(doc_id: str, store=Depends(get_document_store)) -> UploadSummary:
+    stored = store.get(doc_id)
+    if stored is None:
+        raise HTTPException(status_code=404, detail=f"Unknown document: {doc_id!r}")
+    return _summary(stored.document)
+
+
+@router.delete("/uploads/{doc_id}")
+def delete_upload(doc_id: str, store=Depends(get_document_store)) -> dict[str, bool]:
+    return {"deleted": store.delete(doc_id)}
+
+
+@router.post("/uploads/{doc_id}/ask", response_model=DocumentAnswer)
+def ask_document(
+    doc_id: str,
+    req: AskRequest,
+    store=Depends(get_document_store),
+    model=Depends(require_qa_model),
+) -> DocumentAnswer:
+    """Answer a question about an ingested document using structured + retrieved chunks."""
+    stored = store.get(doc_id)
+    if stored is None:
+        raise HTTPException(status_code=404, detail=f"Unknown document: {doc_id!r}")
+    agent = DocumentQAAgent(model, stored.index, stored.document)
+    return agent.answer(req.question)

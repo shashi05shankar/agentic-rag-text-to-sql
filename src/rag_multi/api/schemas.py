@@ -4,7 +4,7 @@ Dependencies:   pydantic; ingestion.schema, agents.state (reused as response bod
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from pydantic import BaseModel
@@ -39,3 +39,19 @@ class HealthResponse(BaseModel):
     documents: int
     chat_model_available: bool
     embeddings_available: bool
+
+
+class UploadSummary(BaseModel):
+    """Library entry for an ingested document."""
+
+    doc_id: str
+    filename: str
+    file_type: str
+    page_count: int
+    chunk_count: int
+    has_structured: bool
+    created_at: datetime
+
+
+class AskRequest(BaseModel):
+    question: str

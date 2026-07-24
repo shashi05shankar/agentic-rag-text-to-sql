@@ -17,19 +17,23 @@ from rag_multi import __version__
 from rag_multi.api.catalog import Catalog
 from rag_multi.api.routes import router
 from rag_multi.api.schemas import HealthResponse
+from rag_multi.api.uploads import router as uploads_router
 from rag_multi.core.embeddings import embeddings_available
 from rag_multi.core.llm import chat_model_available
+from rag_multi.documents.store import DocumentStore
 from rag_multi.rag.retriever import DEFAULT_INDEX_DIR
 
 
 def create_app(data_dir: Path | None = None, index_dir: Path | None = None) -> FastAPI:
-    app = FastAPI(title="RAG_MULTI — Financial Charge Explainer", version=__version__)
+    app = FastAPI(title="Multimodal Document Intelligence", version=__version__)
     app.state.catalog = Catalog.load(data_dir)
     app.state.index_dir = index_dir or DEFAULT_INDEX_DIR
     app.state.retriever = None
     app.state.retriever_lock = threading.Lock()
+    app.state.document_store = DocumentStore()
 
     app.include_router(router, prefix="/api/v1")
+    app.include_router(uploads_router, prefix="/api/v1")
 
     @app.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:

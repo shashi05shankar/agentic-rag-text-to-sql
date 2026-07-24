@@ -56,3 +56,18 @@ class ApiClient:
     def explain_uploaded(self, document: dict[str, Any], question: str) -> dict[str, Any]:
         return self._unwrap(self._client.post(
             "/api/v1/explain-uploaded", json={"document": document, "question": question}))
+
+    # -- document RAG (Phase 1) ------------------------------------------- #
+    def upload_document(self, filename: str, data: bytes, content_type: str) -> dict[str, Any]:
+        return self._unwrap(self._client.post(
+            "/api/v1/uploads", files={"file": (filename, data, content_type)}))
+
+    def list_uploads(self) -> list[dict[str, Any]]:
+        return self._unwrap(self._client.get("/api/v1/uploads"))
+
+    def ask_document(self, doc_id: str, question: str) -> dict[str, Any]:
+        return self._unwrap(self._client.post(
+            f"/api/v1/uploads/{doc_id}/ask", json={"question": question}))
+
+    def delete_document(self, doc_id: str) -> dict[str, Any]:
+        return self._unwrap(self._client.delete(f"/api/v1/uploads/{doc_id}"))

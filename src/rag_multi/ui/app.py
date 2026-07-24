@@ -38,12 +38,12 @@ def main() -> None:
         st.sidebar.error(f"API unreachable: {exc}")
         st.stop()
 
-    explain_tab, extract_tab = st.tabs(["Explain a charge", "Extract a document"])
+    doc_tab, explain_tab = st.tabs(["📄 Document Q&A", "💳 Explain a charge (demo)"])
 
+    with doc_tab:
+        _document_qa_view(client)
     with explain_tab:
         _explain_view(client)
-    with extract_tab:
-        _extract_view(client)
 
 
 def _explain_view(client: ApiClient) -> None:
@@ -80,47 +80,66 @@ def _explain_view(client: ApiClient) -> None:
             st.markdown("**Sources:** " + " · ".join(f"`{c}`" for c in result["citations"]))
 
 
-def _extract_view(client: ApiClient) -> None:
-    st.write("Upload a statement, invoice, or receipt (PDF or image), then ask about its charges.")
-    upload = st.file_uploader("Document", type=["pdf", "png", "jpg", "jpeg", "webp"])
+def _document_qa_view(client: ApiClient) -> None:
+    st.write(
+        "Upload a **PDF or image**. The whole document is preserved, indexed, and made "
+        "searchable — then ask anything that appears in it (invoice number, GST number, "
+        "billing address, totals, line items, summaries…)."
+    )
 
-    if upload is not None and st.button("Extract", type="primary"):
+    upload = st.file_uploader("Upload document", type=["pdf", "png", "jpg", "jpeg", "webp"],
+                              key="doc_upload")
+    if upload is not None and st.button("Ingest", type="primary"):
         try:
-            with st.spinner("Reading the document with vision..."):
-                st.session_state["uploaded_doc"] = client.extract(
+            with st.spinner("Ingesting & indexing the full document…"):
+                summary = client.upload_document(
                     upload.name, upload.getvalue(), upload.type or "application/octet-stream")
-                st.session_state["uploaded_name"] = upload.name
+            st.session_state["active_doc"] = summary["doc_id"]
+            st.success(
+                f"Ingested **{summary['filename']}** — {summary['page_count']} page(s), "
+                f"{summary['chunk_count']} chunks indexed"
+            )
         except ApiError as exc:
             st.error(exc.detail)
-            return
 
-    doc = st.session_state.get("uploaded_doc")
-    if not doc:
+    # Document library (server-side; survives reruns for the session).
+    try:
+        library = client.list_uploads()
+    except ApiError as exc:
+        st.error(exc.detail)
+        return
+    if not library:
+        st.info("No documents ingested yet — upload one above.")
         return
 
-    st.success(
-        f"Extracted **{doc.get('doc_type')}** · {doc.get('primary_entity')} · "
-        f"total {doc.get('total')} {doc.get('currency', '')}"
-    )
-    with st.expander("Extracted fields", expanded=False):
-        st.json(doc)
+    st.markdown("#### Document library")
+    labels = {f"{d['filename']} · {d['file_type']} · {d['page_count']}p · {d['chunk_count']} chunks":
+              d["doc_id"] for d in library}
+    choice = st.selectbox("Select a document", list(labels))
+    doc_id = labels[choice]
+    if st.button("🗑 Delete", key="doc_delete"):
+        client.delete_document(doc_id)
+        st.rerun()
 
-    st.markdown("#### Ask about this document")
-    question = st.text_input("Your question", key="uploaded_q",
-                             placeholder="Why was I charged this fee? / What is the largest charge?")
-    if st.button("Ask", key="uploaded_ask", type="primary") and question:
+    question = st.text_input(
+        "Ask about this document", key="doc_question",
+        placeholder="What is the invoice number? / What is the GST number? / Summarize this.")
+    if st.button("Ask", key="doc_ask", type="primary") and question:
         try:
-            with st.spinner("Reasoning over your charge..."):
-                result = client.explain_uploaded(doc, question)
+            with st.spinner("Searching the document…"):
+                result = client.ask_document(doc_id, question)
         except ApiError as exc:
             st.error(exc.detail)
             return
         st.markdown("### Answer")
         st.write(result["answer"])
-        if result.get("tools_used"):
-            st.caption("Tools used: " + ", ".join(result["tools_used"]))
-        if result.get("citations"):
-            st.markdown("**Sources:** " + " · ".join(f"`{c}`" for c in result["citations"]))
+        st.caption(f"retrieved {result.get('retrieved', 0)} passages · "
+                   f"{result.get('processing_time_s', 0)}s")
+        if result.get("sources"):
+            st.markdown("**Sources**")
+            for s in result["sources"]:
+                page = f"p.{s['page']}" if s.get("page") else "p.?"
+                st.markdown(f"- `{page}` · score {s['score']} — {s['snippet']}")
 
 
 if __name__ == "__main__":
