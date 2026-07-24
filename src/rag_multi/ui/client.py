@@ -73,3 +73,12 @@ class ApiClient:
 
     def delete_document(self, doc_id: str) -> dict[str, Any]:
         return self._unwrap(self._client.delete(f"/api/v1/uploads/{doc_id}"))
+
+    def reindex_document(self, doc_id: str) -> dict[str, Any]:
+        return self._unwrap(self._client.post(f"/api/v1/uploads/{doc_id}/reindex"))
+
+    def ask_across(self, question: str, doc_ids: list[str] | None = None,
+                   session_id: str | None = None) -> dict[str, Any]:
+        return self._unwrap(self._client.post(
+            "/api/v1/uploads/ask-multi",
+            json={"question": question, "doc_ids": doc_ids, "session_id": session_id}))

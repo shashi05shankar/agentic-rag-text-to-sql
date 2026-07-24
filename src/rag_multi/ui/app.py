@@ -87,9 +87,9 @@ def _explain_view(client: ApiClient) -> None:
 def _document_qa_view(client: ApiClient) -> None:
     st.session_state.setdefault("session_id", uuid4().hex)
     st.write(
-        "Upload a **PDF or image**. The whole document is preserved, indexed, and made "
-        "searchable — then ask anything that appears in it (invoice number, GST number, "
-        "billing address, totals, line items, summaries…)."
+        "Upload a **PDF, image, CSV, Excel, Word, or PowerPoint** file. The whole document is "
+        "preserved, indexed, and searchable — then chat about one document (with memory) or "
+        "reason **across several documents** at once."
     )
 
     upload = st.file_uploader(
@@ -100,15 +100,13 @@ def _document_qa_view(client: ApiClient) -> None:
             with st.spinner("Ingesting & indexing the full document…"):
                 summary = client.upload_document(
                     upload.name, upload.getvalue(), upload.type or "application/octet-stream")
-            st.session_state["active_doc"] = summary["doc_id"]
             st.success(
-                f"Ingested **{summary['filename']}** — {summary['page_count']} page(s), "
+                f"Ingested **{summary['filename']}** — {summary['page_count']} segment(s), "
                 f"{summary['chunk_count']} chunks indexed"
             )
         except ApiError as exc:
             st.error(exc.detail)
 
-    # Document library (server-side; survives reruns for the session).
     try:
         library = client.list_uploads()
     except ApiError as exc:
@@ -118,35 +116,77 @@ def _document_qa_view(client: ApiClient) -> None:
         st.info("No documents ingested yet — upload one above.")
         return
 
-    st.markdown("#### Document library")
-    labels = {f"{d['filename']} · {d['file_type']} · {d['page_count']}p · {d['chunk_count']} chunks":
-              d["doc_id"] for d in library}
-    choice = st.selectbox("Select a document", list(labels))
-    doc_id = labels[choice]
-    if st.button("🗑 Delete", key="doc_delete"):
-        client.delete_document(doc_id)
-        st.rerun()
+    st.markdown("#### 📚 Document library")
+    st.dataframe([
+        {"file": d["filename"], "type": d["file_type"], "segments": d["page_count"],
+         "chunks": d["chunk_count"], "structured": "✓" if d["has_structured"] else "",
+         "uploaded": d["created_at"][:19].replace("T", " ")}
+        for d in library
+    ], use_container_width=True, hide_index=True)
 
-    # --- conversation (ChatGPT-style; persists in session_state, per document) ---
-    st.markdown("#### Chat")
-    chats: dict = st.session_state.setdefault("chats", {})
-    history: list = chats.setdefault(doc_id, [])
+    mode = st.radio("Chat mode", ["Single document", "Across documents"], horizontal=True)
+    if mode == "Single document":
+        _single_doc_chat(client, library)
+    else:
+        _multi_doc_chat(client, library)
+
+
+def _single_doc_chat(client: ApiClient, library: list[dict]) -> None:
+    labels = {f"{d['filename']} · {d['file_type']} · {d['page_count']}p": d["doc_id"]
+              for d in library}
+    choice = st.selectbox("Document", list(labels), key="single_select")
+    doc_id = labels[choice]
+
+    col_del, col_reindex = st.columns(2)
+    if col_del.button("🗑 Delete", key="single_delete"):
+        client.delete_document(doc_id)
+        st.session_state.get("chats", {}).pop(doc_id, None)
+        st.rerun()
+    if col_reindex.button("♻ Re-index", key="single_reindex"):
+        try:
+            client.reindex_document(doc_id)
+            st.success("Re-indexed.")
+        except ApiError as exc:
+            st.error(exc.detail)
+
+    _chat_ui(store="chats", key=doc_id,
+             ask=lambda q: client.ask_document(doc_id, q,
+                                               session_id=st.session_state["session_id"]))
+
+
+def _multi_doc_chat(client: ApiClient, library: list[dict]) -> None:
+    labels = {f"{d['filename']} ({d['file_type']})": d["doc_id"] for d in library}
+    picked = st.multiselect("Documents to reason across (leave empty = all)", list(labels),
+                            key="multi_select")
+    doc_ids = [labels[p] for p in picked] or None
+    scope = "all documents" if doc_ids is None else f"{len(doc_ids)} selected document(s)"
+    st.caption(f"Chatting across **{scope}**. Try: “compare the vendors”, “summarize every "
+               "document”, “find inconsistencies between them”.")
+    _chat_ui(store="chats_multi", key="__multi__",
+             ask=lambda q: client.ask_across(q, doc_ids=doc_ids,
+                                             session_id=st.session_state["session_id"]))
+
+
+def _chat_ui(*, store: str, key: str, ask) -> None:
+    st.markdown("#### 💬 Chat")
+    chats: dict = st.session_state.setdefault(store, {})
+    history: list = chats.setdefault(key, [])
 
     for msg in history:
         with st.chat_message(msg["role"]):
             st.write(msg["content"])
             _render_meta(msg)
 
-    question = st.chat_input("Ask about this document (follow-up questions are remembered)…")
+    question = st.chat_input("Ask a question (follow-ups are remembered)…",
+                             key=f"input_{store}")
     if question:
         history.append({"role": "user", "content": question})
         with st.chat_message("user"):
             st.write(question)
         with st.chat_message("assistant"):
             try:
-                with st.spinner("Searching the document…"):
-                    result = client.ask_document(
-                        doc_id, question, session_id=st.session_state["session_id"])
+                with st.spinner("Searching…"):
+                    result = ask(question)
             except ApiError as exc:
                 st.error(exc.detail)
                 return
@@ -169,8 +209,9 @@ def _render_meta(msg: dict) -> None:
     if msg.get("sources"):
         with st.expander("Sources"):
             for s in msg["sources"]:
+                doc = f"**{s['document']}** · " if s.get("document") else ""
                 page = f"p.{s['page']}" if s.get("page") else "p.?"
-                st.markdown(f"- `{page}` · score {s['score']} — {s['snippet']}")
+                st.markdown(f"- {doc}`{page}` · score {s['score']} — {s['snippet']}")
 
 
 if __name__ == "__main__":

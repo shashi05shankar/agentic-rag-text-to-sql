@@ -18,14 +18,18 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
-from rag_multi.agents.document_qa import DocumentAnswer, DocumentQAAgent
+from rag_multi.agents.document_qa import (
+    DocumentAnswer,
+    DocumentQAAgent,
+    MultiDocumentQAAgent,
+)
 from rag_multi.api.deps import (
     get_checkpointer,
     get_document_store,
     require_ingest_deps,
     require_qa_model,
 )
-from rag_multi.api.schemas import AskRequest, UploadSummary
+from rag_multi.api.schemas import AskRequest, MultiAskRequest, UploadSummary
 from rag_multi.documents.ingest import ingest_file
 from rag_multi.ingestion.document import IngestedDocument
 from rag_multi.ingestion.parsers import UnsupportedFileTypeError
@@ -70,17 +74,55 @@ def list_uploads(store=Depends(get_document_store)) -> list[UploadSummary]:
     return [_summary(d) for d in store.list()]
 
 
+@router.post("/uploads/ask-multi", response_model=DocumentAnswer)
+def ask_multi(
+    req: MultiAskRequest,
+    store=Depends(get_document_store),
+    model=Depends(require_qa_model),
+    checkpointer=Depends(get_checkpointer),
+) -> DocumentAnswer:
+    """Answer a question ACROSS documents (all, or the selected `doc_ids`).
+
+    Enables compare / find-inconsistencies / summarize-all with per-document citations.
+    """
+    corpus = store.corpus
+    if corpus is None or len(store) == 0:
+        raise HTTPException(status_code=404, detail="No documents have been ingested yet.")
+    if req.doc_ids:
+        documents = [d for d in (store.get(i) for i in req.doc_ids) if d is not None]
+    else:
+        documents = store.list()
+    if not documents:
+        raise HTTPException(status_code=404, detail="None of the requested documents were found.")
+    agent = MultiDocumentQAAgent(model, corpus, documents, checkpointer=checkpointer)
+    thread_id = f"{req.session_id}:multi" if req.session_id else None
+    return agent.answer(req.question, thread_id=thread_id)
+
+
 @router.get("/uploads/{doc_id}", response_model=UploadSummary)
 def get_upload(doc_id: str, store=Depends(get_document_store)) -> UploadSummary:
-    stored = store.get(doc_id)
-    if stored is None:
+    document = store.get(doc_id)
+    if document is None:
         raise HTTPException(status_code=404, detail=f"Unknown document: {doc_id!r}")
-    return _summary(stored.document)
+    return _summary(document)
 
 
 @router.delete("/uploads/{doc_id}")
 def delete_upload(doc_id: str, store=Depends(get_document_store)) -> dict[str, bool]:
     return {"deleted": store.delete(doc_id)}
+
+
+@router.post("/uploads/{doc_id}/reindex", response_model=UploadSummary)
+def reindex_upload(
+    doc_id: str,
+    deps=Depends(require_ingest_deps),
+    store=Depends(get_document_store),
+) -> UploadSummary:
+    """Rebuild a document's vectors from its preserved text."""
+    embeddings, _, _ = deps
+    if not store.reindex(doc_id, embeddings=embeddings):
+        raise HTTPException(status_code=404, detail=f"Unknown document: {doc_id!r}")
+    return _summary(store.get(doc_id))
 
 
 @router.post("/uploads/{doc_id}/ask", response_model=DocumentAnswer)

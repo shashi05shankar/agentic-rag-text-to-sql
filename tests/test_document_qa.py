@@ -79,6 +79,32 @@ def test_conversation_memory_threads_prior_turns() -> None:
     assert "FreshCart Market" in joined
 
 
+def test_multi_document_agent_cites_each_document() -> None:
+    from rag_multi.agents.document_qa import MultiDocumentQAAgent
+
+    corpus = CorpusIndex.open(
+        embeddings=DeterministicFakeEmbeddings(), collection_name=f"multi_{uuid4().hex}")
+    corpus.add([DocumentChunk(chunk_id="a::0", doc_id="a", text="Vendor: NimbusCloud", page=1, index=0)])
+    corpus.add([DocumentChunk(chunk_id="b::0", doc_id="b", text="Vendor: FreshCart", page=1, index=0)])
+    docs = [
+        IngestedDocument(doc_id="a", filename="invoice.pdf", file_type="pdf", page_count=1,
+                         full_text="Vendor: NimbusCloud", pages=["Vendor: NimbusCloud"],
+                         structured=None, chunk_count=1),
+        IngestedDocument(doc_id="b", filename="receipt.pdf", file_type="pdf", page_count=1,
+                         full_text="Vendor: FreshCart", pages=["Vendor: FreshCart"],
+                         structured=None, chunk_count=1),
+    ]
+    model = ScriptedModel([
+        AIMessage(content="invoice.pdf is NimbusCloud; receipt.pdf is FreshCart.")])
+    result = MultiDocumentQAAgent(model, corpus, docs).answer("Compare the vendors.")
+
+    # Sources attribute each fact to its source document by filename.
+    assert {s.document for s in result.sources} == {"invoice.pdf", "receipt.pdf"}
+    # The prompt listed both documents and both docs' passages were retrieved.
+    system = next(m for m in model.calls[0] if isinstance(m, SystemMessage))
+    assert "invoice.pdf" in system.content and "receipt.pdf" in system.content
+
+
 def test_without_thread_id_no_memory() -> None:
     from langgraph.checkpoint.memory import MemorySaver
 

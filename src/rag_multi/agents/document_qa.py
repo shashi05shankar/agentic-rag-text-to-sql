@@ -52,6 +52,7 @@ class SourceCitation(BaseModel):
     page: int | None
     snippet: str
     score: float
+    document: str | None = None   # source filename (set for multi-document answers)
 
 
 class DocumentAnswer(BaseModel):
@@ -124,11 +125,99 @@ class DocumentQAAgent:
         )
 
 
+_MULTI_SYSTEM_TEMPLATE = """You are a multi-document intelligence assistant. The user has \
+{n} uploaded document(s):
+{listing}
+
+Answer ONLY from the retrieved passages below — each is tagged with its SOURCE document and
+page. When comparing documents, finding inconsistencies, or spotting duplicates, attribute
+every fact to its source document by name. Cite document name + page. If the answer is not
+present in the passages, say so plainly."""
+
+
+class MultiDocumentQAAgent:
+    """Conversational retrieve-then-read Q&A ACROSS several ingested documents.
+
+    Retrieves a balanced set of passages from each selected document (so comparisons see
+    both sides), then answers with per-document citations. Shares the QAState/memory shape
+    with the single-document agent; only retrieval + citation attribution differ.
+    """
+
+    def __init__(self, model: Any, corpus: Any, documents: list[IngestedDocument],
+                 *, per_doc_k: int = 4, checkpointer: Any | None = None) -> None:
+        self.model = model
+        self.corpus = corpus
+        self.documents = documents
+        self.per_doc_k = per_doc_k
+        self.checkpointer = checkpointer
+
+    def _system_prompt(self) -> str:
+        listing = "\n".join(f"{i}. {d.filename} ({d.file_type})"
+                            for i, d in enumerate(self.documents, start=1))
+        return _MULTI_SYSTEM_TEMPLATE.format(n=len(self.documents), listing=listing)
+
+    def _build_graph(self, sink: list, *, checkpointer: Any | None) -> Any:
+        def retrieve(state: QAState) -> dict[str, str]:
+            question = _last_question(state["messages"])
+            blocks: list[str] = []
+            for doc in self.documents:
+                for hit in self.corpus.retrieve(question, k=self.per_doc_k, doc_ids=[doc.doc_id]):
+                    sink.append((doc, hit))
+                    page = hit.page if hit.page is not None else "?"
+                    blocks.append(f"[{doc.filename} · page {page}] {hit.text}")
+            return {"context": "\n\n".join(blocks) or "(no passages retrieved)"}
+
+        def generate(state: QAState) -> dict[str, list]:
+            system = SystemMessage(
+                content=self._system_prompt()
+                + "\n\nRetrieved passages:\n" + state.get("context", ""))
+            return {"messages": [self.model.invoke([system, *state["messages"]])]}
+
+        graph = StateGraph(QAState)
+        graph.add_node("retrieve", retrieve)
+        graph.add_node("generate", generate)
+        graph.add_edge(START, "retrieve")
+        graph.add_edge("retrieve", "generate")
+        graph.add_edge("generate", END)
+        return graph.compile(checkpointer=checkpointer)
+
+    def answer(self, question: str, *, thread_id: str | None = None) -> DocumentAnswer:
+        started = time.perf_counter()
+        sink: list = []
+        use_memory = self.checkpointer is not None and thread_id is not None
+        graph = self._build_graph(sink, checkpointer=self.checkpointer if use_memory else None)
+        config = {"configurable": {"thread_id": thread_id}} if use_memory else None
+
+        final = graph.invoke({"messages": [HumanMessage(content=question)]}, config)
+        answer_text = next(
+            (m.content for m in reversed(final["messages"]) if isinstance(m, AIMessage)), "")
+        return DocumentAnswer(
+            answer=answer_text if isinstance(answer_text, str) else str(answer_text),
+            sources=_dedupe_multi_sources(sink),
+            retrieved=len(sink),
+            processing_time_s=round(time.perf_counter() - started, 3),
+        )
+
+
 def _last_question(messages: list) -> str:
     for m in reversed(messages):
         if isinstance(m, HumanMessage):
             return m.content if isinstance(m.content, str) else str(m.content)
     return ""
+
+
+def _dedupe_multi_sources(pairs: list) -> list[SourceCitation]:
+    """`pairs` is a list of (IngestedDocument, RetrievedDocumentChunk)."""
+    seen: set[str] = set()
+    sources: list[SourceCitation] = []
+    for doc, hit in sorted(pairs, key=lambda p: p[1].score, reverse=True):
+        if hit.chunk_id in seen:
+            continue
+        seen.add(hit.chunk_id)
+        snippet = hit.text[:200] + ("…" if len(hit.text) > 200 else "")
+        sources.append(SourceCitation(
+            page=hit.page, snippet=snippet, score=round(hit.score, 3), document=doc.filename))
+    return sources[:_MAX_SOURCES]
 
 
 def _dedupe_sources(hits: list[RetrievedDocumentChunk]) -> list[SourceCitation]:

@@ -100,6 +100,45 @@ def test_conversation_memory_across_requests(tmp_path) -> None:
         app.dependency_overrides.clear()
 
 
+def test_ask_multi_across_documents(tmp_path) -> None:
+    app = create_app()
+    shared = ScriptedModel([AIMessage(content="Both documents were compared.")])
+    app.dependency_overrides[deps.require_ingest_deps] = lambda: (
+        DeterministicFakeEmbeddings(), None, None)
+    app.dependency_overrides[deps.require_qa_model] = lambda: shared
+    client = TestClient(app)
+    try:
+        client.post("/api/v1/uploads", files={"file": ("a.csv", b"Vendor\nNimbusCloud\n", "text/csv")})
+        client.post("/api/v1/uploads", files={"file": ("b.csv", b"Vendor\nFreshCart\n", "text/csv")})
+
+        resp = client.post("/api/v1/uploads/ask-multi",
+                           json={"question": "compare the vendors", "session_id": "s1"})
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert "compared" in body["answer"].lower()
+        # Multi-doc citations carry the source filename, spanning both documents.
+        cited = {s["document"] for s in body["sources"]}
+        assert cited == {"a.csv", "b.csv"}
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_reindex_endpoint(tmp_path) -> None:
+    app = create_app()
+    app.dependency_overrides[deps.require_ingest_deps] = lambda: (
+        DeterministicFakeEmbeddings(), None, None)
+    client = TestClient(app)
+    try:
+        doc_id = client.post(
+            "/api/v1/uploads",
+            files={"file": ("a.csv", b"Vendor\nNimbusCloud\n", "text/csv")}).json()["doc_id"]
+        resp = client.post(f"/api/v1/uploads/{doc_id}/reindex")
+        assert resp.status_code == 200
+        assert resp.json()["chunk_count"] >= 1
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_ask_unknown_document_404() -> None:
     app = create_app()
     client = _client_with_overrides(app)

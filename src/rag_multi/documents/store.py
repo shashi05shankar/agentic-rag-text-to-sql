@@ -15,7 +15,7 @@ from __future__ import annotations
 import threading
 from typing import Any
 
-from rag_multi.ingestion.document import DocumentChunk, IngestedDocument
+from rag_multi.ingestion.document import DocumentChunk, IngestedDocument, chunk_pages
 from rag_multi.rag.corpus_index import CorpusIndex, DocumentView
 
 
@@ -58,6 +58,19 @@ class DocumentStore:
     def list(self) -> list[IngestedDocument]:
         with self._lock:
             return list(self._docs.values())
+
+    def reindex(self, doc_id: str, *, embeddings: Any) -> bool:
+        """Rebuild a document's vectors from its preserved text (delete + re-add)."""
+        with self._lock:
+            document = self._docs.get(doc_id)
+            if document is None:
+                return False
+            corpus = self._ensure_corpus(embeddings)
+            corpus.delete_document(doc_id)
+            chunks = chunk_pages(doc_id, document.pages)
+            corpus.add(chunks)
+            document.chunk_count = len(chunks)
+            return True
 
     def delete(self, doc_id: str) -> bool:
         with self._lock:

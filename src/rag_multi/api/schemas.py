@@ -56,3 +56,9 @@ class UploadSummary(BaseModel):
 class AskRequest(BaseModel):
     question: str
     session_id: str | None = None   # stable id -> continuing conversation memory
+
+
+class MultiAskRequest(BaseModel):
+    question: str
+    doc_ids: list[str] | None = None   # None -> all documents; else the selected subset
+    session_id: str | None = None
