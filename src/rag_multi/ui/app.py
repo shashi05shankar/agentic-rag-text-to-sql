@@ -24,8 +24,8 @@ def _client(base_url: str) -> ApiClient:
 
 def main() -> None:
     st.set_page_config(page_title="Charge Explainer", page_icon="💳", layout="wide")
-    st.title("💳 Financial Charge Explainer")
-    st.caption("Vision + RAG over synthetic statements, invoices, and receipts.")
+    st.title("Multimodal Document Intelligence Platform")
+    st.caption("Chat with PDFs, Images, Excel, CSV, Word, and PowerPoint using Vision AI, RAG, and Conversational Memory.")
 
     base_url = st.sidebar.text_input("API base URL", value=_DEFAULT_API)
     client = _client(base_url)
@@ -39,7 +39,10 @@ def main() -> None:
         st.sidebar.error(f"API unreachable: {exc}")
         st.stop()
 
-    doc_tab, explain_tab = st.tabs(["📄 Document Q&A", "💳 Explain a charge (demo)"])
+    doc_tab, explain_tab = tab_doc, tab_charge = st.tabs([
+    "📄 Document Intelligence",
+    "💳 Financial Charge Demo"
+])
 
     with doc_tab:
         _document_qa_view(client)

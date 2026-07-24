@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field
 from typing_extensions import TypedDict
 
 from rag_multi.ingestion.document import IngestedDocument
-from rag_multi.rag.document_index import DocumentIndex, RetrievedDocumentChunk
+from rag_multi.rag.corpus_index import RetrievedDocumentChunk
 
 _SYSTEM_TEMPLATE = """You are a document intelligence assistant answering questions about \
 an uploaded {file_type} document named "{filename}" ({page_count} page(s)).
@@ -64,7 +64,7 @@ class DocumentAnswer(BaseModel):
 class DocumentQAAgent:
     """Conversational retrieve-then-read Q&A for a single ingested document."""
 
-    def __init__(self, model: Any, index: DocumentIndex, document: IngestedDocument,
+    def __init__(self, model: Any, index: Any, document: IngestedDocument,
                  *, k: int = 6, checkpointer: Any | None = None) -> None:
         self.model = model
         self.index = index

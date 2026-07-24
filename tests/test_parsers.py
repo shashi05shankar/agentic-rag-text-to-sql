@@ -4,7 +4,6 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from rag_multi.core.embeddings import DeterministicFakeEmbeddings
 from rag_multi.documents.ingest import ingest_file
 from rag_multi.ingestion.parsers import (
     CsvParser,
@@ -71,12 +70,11 @@ def test_ingest_csv_end_to_end(tmp_path) -> None:
     csv = tmp_path / "sales.csv"
     pd.DataFrame({"Customer": ["Acme", "Globex"], "Amount": [1000, 50000]}).to_csv(csv, index=False)
 
-    document, index = ingest_file(
-        path=csv, filename="sales.csv", embeddings=DeterministicFakeEmbeddings())
+    document, chunks = ingest_file(path=csv, filename="sales.csv")
     assert document.file_type == "csv"
     assert "Globex" in document.full_text
     assert document.chunk_count > 0
-    assert index.count() == document.chunk_count
+    assert len(chunks) == document.chunk_count
 
 
 def test_parser_exposes_both_representations(tmp_path) -> None:
@@ -102,8 +100,7 @@ def test_structured_tables_survive_ingestion(tmp_path) -> None:
     csv = tmp_path / "sales.csv"
     pd.DataFrame({"Customer": ["Acme", "Globex"], "Amount": [1000, 50000]}).to_csv(csv, index=False)
 
-    document, _ = ingest_file(
-        path=csv, filename="sales.csv", embeddings=DeterministicFakeEmbeddings())
+    document, _ = ingest_file(path=csv, filename="sales.csv")
     # The structured representation remains available internally on the stored document.
     assert document.tables and document.tables[0].n_rows == 2
     assert document.tables[0].to_dataframe()["Amount"].max() == 50000
@@ -166,8 +163,7 @@ def test_pptx_parser_slide_text_and_notes(tmp_path) -> None:
 def test_ingest_docx_end_to_end(tmp_path) -> None:
     docx = tmp_path / "report.docx"
     _make_docx(docx)
-    document, index = ingest_file(
-        path=docx, filename="report.docx", embeddings=DeterministicFakeEmbeddings())
+    document, chunks = ingest_file(path=docx, filename="report.docx")
     assert document.file_type == "word"
     assert "Quarterly Report" in document.full_text
-    assert document.chunk_count > 0 and index.count() == document.chunk_count
+    assert document.chunk_count > 0 and len(chunks) == document.chunk_count

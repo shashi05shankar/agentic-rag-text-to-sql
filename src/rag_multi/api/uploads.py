@@ -55,13 +55,13 @@ async def upload(
         src = Path(td) / f"upload{suffix}"
         src.write_bytes(data)
         try:
-            document, index = ingest_file(
+            document, chunks = ingest_file(
                 path=src, filename=file.filename or f"upload{suffix}",
-                embeddings=embeddings, vision_model=vision_model, extractor=extractor,
+                vision_model=vision_model, extractor=extractor,
             )
         except UnsupportedFileTypeError as exc:
             raise HTTPException(status_code=415, detail=str(exc)) from exc
-    store.add(document, index)
+    store.add(document, chunks, embeddings=embeddings)
     return _summary(document)
 
 
@@ -96,9 +96,10 @@ def ask_document(
     With a `session_id`, the conversation is remembered (per session+document), so
     follow-up questions resolve against earlier turns.
     """
-    stored = store.get(doc_id)
-    if stored is None:
+    document = store.get(doc_id)
+    view = store.view(doc_id)
+    if document is None or view is None:
         raise HTTPException(status_code=404, detail=f"Unknown document: {doc_id!r}")
-    agent = DocumentQAAgent(model, stored.index, stored.document, checkpointer=checkpointer)
+    agent = DocumentQAAgent(model, view, document, checkpointer=checkpointer)
     thread_id = f"{req.session_id}:{doc_id}" if req.session_id else None
     return agent.answer(req.question, thread_id=thread_id)

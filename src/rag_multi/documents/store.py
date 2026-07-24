@@ -1,56 +1,72 @@
 """
-Purpose:        In-memory session store of ingested documents + their vector indexes.
+Purpose:        In-memory session store of ingested documents + the shared corpus index.
 Responsibilities:
-    - Keep uploaded documents available across requests for the server session, so the
-      user never re-uploads to ask another question.
+    - Keep uploaded documents available across requests for the server session.
+    - Own the single shared CorpusIndex (built lazily on first ingest with the embedder),
+      add each document's chunks to it, and expose per-document retrieval views.
     - Provide list / get / delete over stored documents (backs the document library).
-Dependencies:   ingestion.document (IngestedDocument), rag.document_index (DocumentIndex).
-Future extensions: TTL / LRU eviction; persistent store (disk/DB) surviving restarts;
-    per-user namespacing.
+Dependencies:   ingestion.document (IngestedDocument, DocumentChunk), rag.corpus_index.
+Future extensions: TTL/LRU eviction; persistent corpus surviving restarts; per-user scope.
 
-Thread-safe: FastAPI runs sync endpoints in a threadpool, so the map is guarded by a lock.
+Thread-safe: FastAPI runs sync endpoints in a threadpool, so state is guarded by a lock.
 """
 from __future__ import annotations
 
 import threading
-from dataclasses import dataclass
+from typing import Any
 
-from rag_multi.ingestion.document import IngestedDocument
-from rag_multi.rag.document_index import DocumentIndex
-
-
-@dataclass
-class StoredDocument:
-    document: IngestedDocument
-    index: DocumentIndex
+from rag_multi.ingestion.document import DocumentChunk, IngestedDocument
+from rag_multi.rag.corpus_index import CorpusIndex, DocumentView
 
 
 class DocumentStore:
-    """A process-lifetime registry of ingested documents keyed by doc_id."""
+    """A process-lifetime registry of documents backed by one shared corpus index."""
 
     def __init__(self) -> None:
-        self._docs: dict[str, StoredDocument] = {}
+        self._docs: dict[str, IngestedDocument] = {}
+        self._corpus: CorpusIndex | None = None
         self._lock = threading.Lock()
 
-    def add(self, document: IngestedDocument, index: DocumentIndex) -> None:
-        with self._lock:
-            self._docs[document.doc_id] = StoredDocument(document=document, index=index)
+    def _ensure_corpus(self, embeddings: Any) -> CorpusIndex:
+        if self._corpus is None:
+            self._corpus = CorpusIndex.open(embeddings=embeddings)
+        return self._corpus
 
-    def get(self, doc_id: str) -> StoredDocument | None:
+    @property
+    def corpus(self) -> CorpusIndex | None:
+        return self._corpus
+
+    def add(self, document: IngestedDocument, chunks: list[DocumentChunk],
+            *, embeddings: Any) -> None:
+        """Register a document and add its chunks to the shared corpus."""
+        with self._lock:
+            corpus = self._ensure_corpus(embeddings)
+            corpus.add(chunks)
+            self._docs[document.doc_id] = document
+
+    def get(self, doc_id: str) -> IngestedDocument | None:
         with self._lock:
             return self._docs.get(doc_id)
 
+    def view(self, doc_id: str) -> DocumentView | None:
+        """A single-document retrieval view over the corpus, or None if unknown."""
+        with self._lock:
+            if doc_id not in self._docs or self._corpus is None:
+                return None
+            return self._corpus.view(doc_id)
+
     def list(self) -> list[IngestedDocument]:
         with self._lock:
-            return [s.document for s in self._docs.values()]
+            return list(self._docs.values())
 
     def delete(self, doc_id: str) -> bool:
         with self._lock:
-            stored = self._docs.pop(doc_id, None)
-        if stored is None:
-            return False
-        stored.index.drop()
-        return True
+            document = self._docs.pop(doc_id, None)
+            if document is None:
+                return False
+            if self._corpus is not None:
+                self._corpus.delete_document(doc_id)
+            return True
 
     def __len__(self) -> int:
         with self._lock:

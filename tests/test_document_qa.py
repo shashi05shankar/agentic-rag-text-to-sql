@@ -8,23 +8,23 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from rag_multi.agents.document_qa import DocumentQAAgent
 from rag_multi.core.embeddings import DeterministicFakeEmbeddings
 from rag_multi.ingestion.document import DocumentChunk, IngestedDocument
-from rag_multi.rag.document_index import DocumentIndex
+from rag_multi.rag.corpus_index import CorpusIndex
 from tests.support import ScriptedModel
 
 
 def _document_and_index():
-    index = DocumentIndex.open(
-        collection_name=f"qa_{uuid4().hex}", embeddings=DeterministicFakeEmbeddings())
-    index.add([
-        DocumentChunk(chunk_id="c0", doc_id="d", text="Invoice Number: INV-42", page=1, index=0),
-        DocumentChunk(chunk_id="c1", doc_id="d", text="GST Number: 22AAAAA0000A1Z5", page=2, index=1),
+    corpus = CorpusIndex.open(
+        embeddings=DeterministicFakeEmbeddings(), collection_name=f"qa_{uuid4().hex}")
+    corpus.add([
+        DocumentChunk(chunk_id="d::0", doc_id="d", text="Invoice Number: INV-42", page=1, index=0),
+        DocumentChunk(chunk_id="d::1", doc_id="d", text="GST Number: 22AAAAA0000A1Z5", page=2, index=1),
     ])
     doc = IngestedDocument(
         doc_id="d", filename="invoice.pdf", file_type="pdf", page_count=2,
         full_text="Invoice Number: INV-42\nGST Number: 22AAAAA0000A1Z5", pages=["...", "..."],
         structured=None, chunk_count=2,
     )
-    return doc, index
+    return doc, corpus.view("d")
 
 
 def test_retrieves_and_feeds_context_to_model() -> None:
@@ -47,12 +47,13 @@ def test_retrieves_and_feeds_context_to_model() -> None:
 
 
 def test_reports_empty_sources_when_index_empty() -> None:
-    empty = DocumentIndex.open(
-        collection_name=f"empty_{uuid4().hex}", embeddings=DeterministicFakeEmbeddings())
+    empty_view = CorpusIndex.open(
+        embeddings=DeterministicFakeEmbeddings(),
+        collection_name=f"empty_{uuid4().hex}").view("d")
     doc = IngestedDocument(doc_id="d", filename="x.pdf", file_type="pdf", page_count=1,
                            full_text="", pages=[""], structured=None, chunk_count=0)
     model = ScriptedModel([AIMessage(content="I could not find that in the document.")])
-    result = DocumentQAAgent(model, empty, doc).answer("anything?")
+    result = DocumentQAAgent(model, empty_view, doc).answer("anything?")
     assert result.retrieved == 0
     assert result.sources == []
 
