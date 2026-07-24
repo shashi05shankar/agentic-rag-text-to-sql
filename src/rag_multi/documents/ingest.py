@@ -51,7 +51,7 @@ def ingest_file(
     document = IngestedDocument(
         doc_id=doc_id, filename=filename, file_type=unified.file_type,
         page_count=len(pages), full_text=unified.full_text, pages=pages,
-        structured=unified.structured, chunk_count=len(chunks),
+        structured=unified.structured, tables=unified.tables, chunk_count=len(chunks),
         metadata={**unified.metadata, "bytes": path.stat().st_size},
     )
 

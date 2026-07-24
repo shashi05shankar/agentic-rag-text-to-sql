@@ -19,6 +19,37 @@ from pydantic import BaseModel, Field
 from rag_multi.ingestion.schema import ExtractedDocument
 
 
+class TableColumn(BaseModel):
+    name: str
+    dtype: str
+
+
+class DocumentTable(BaseModel):
+    """A table preserved in BOTH representations:
+
+    * `markdown` — human-readable, used for RAG (already part of segment text).
+    * `columns` + `records` — the structured, computation-ready form (a DataFrame
+      equivalent). `to_dataframe()` reconstructs a live DataFrame so a future analytical
+      engine (DuckDB / pandas / SQL) can compute directly, with no parser redesign.
+
+    The structured `records`/`columns` interface is stable; a later phase may swap the
+    backing store (e.g. Parquet/DuckDB) for very large tables behind the same interface.
+    """
+
+    name: str
+    markdown: str
+    columns: list[TableColumn] = Field(default_factory=list)
+    records: list[dict[str, Any]] = Field(default_factory=list)
+    n_rows: int
+    n_cols: int
+
+    def to_dataframe(self) -> Any:
+        """Reconstruct a pandas DataFrame from the structured records (lazy import)."""
+        import pandas as pd
+
+        return pd.DataFrame(self.records, columns=[c.name for c in self.columns] or None)
+
+
 class DocumentChunk(BaseModel):
     """A retrievable slice of a document's preserved text."""
 
@@ -39,6 +70,7 @@ class IngestedDocument(BaseModel):
     full_text: str
     pages: list[str] = Field(default_factory=list)    # per-segment text
     structured: ExtractedDocument | None = None        # best-effort financial extraction
+    tables: list[DocumentTable] = Field(default_factory=list)   # structured tabular data (computation)
     metadata: dict[str, Any] = Field(default_factory=dict)
     chunk_count: int = 0
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

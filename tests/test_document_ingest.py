@@ -32,7 +32,8 @@ def test_ingest_pdf_preserves_full_text_and_indexes(tmp_path) -> None:
 
 
 def test_ingest_unsupported_type_raises(tmp_path) -> None:
-    f = tmp_path / "notes.docx"
+    # An audio type — not yet supported (future phase), so no parser is registered.
+    f = tmp_path / "clip.mp3"
     f.write_bytes(b"placeholder")
     with pytest.raises(UnsupportedFileTypeError):
-        ingest_file(path=f, filename="notes.docx", embeddings=DeterministicFakeEmbeddings())
+        ingest_file(path=f, filename="clip.mp3", embeddings=DeterministicFakeEmbeddings())

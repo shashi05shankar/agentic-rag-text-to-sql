@@ -23,6 +23,7 @@ from rag_multi.ingestion.parsers.base import (
     DocumentTable,
     ParseContext,
     UnifiedDocument,
+    table_from_dataframe,
 )
 
 _MAX_ROWS = 300
@@ -53,10 +54,7 @@ def _unified_from_frames(
             ordinal=ordinal, text=_table_text(name, df, kind_label=kind_label),
             kind=kind, label=name,
         ))
-        tables.append(DocumentTable(
-            name=name, markdown=df.head(_MAX_ROWS).to_markdown(index=False),
-            n_rows=len(df), n_cols=len(df.columns),
-        ))
+        tables.append(table_from_dataframe(name, df, max_rows=_MAX_ROWS))
     return UnifiedDocument(
         file_type=file_type, segments=segments, tables=tables,
         metadata={"table_count": len(frames),

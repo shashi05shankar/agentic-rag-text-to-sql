@@ -22,6 +22,9 @@ from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel, Field
 
+# DocumentTable/TableColumn live with the other stored models (and carry the structured
+# records + to_dataframe()); re-exported here so parsers import them from one place.
+from rag_multi.ingestion.document import DocumentTable, TableColumn
 from rag_multi.ingestion.schema import ExtractedDocument
 
 
@@ -36,15 +39,6 @@ class DocumentSegment(BaseModel):
     text: str                        # includes a locator header line for citations
     kind: str = "page"               # page | sheet | slide | section
     label: str | None = None         # e.g. a sheet name
-
-
-class DocumentTable(BaseModel):
-    """A table detected in a document (kept in metadata; chunking uses the segment text)."""
-
-    name: str
-    markdown: str
-    n_rows: int
-    n_cols: int
 
 
 class UnifiedDocument(BaseModel):
@@ -63,6 +57,22 @@ class UnifiedDocument(BaseModel):
     def page_texts(self) -> list[str]:
         """Per-segment text — the input the existing chunker expects."""
         return [s.text for s in self.segments]
+
+
+def table_from_dataframe(name: str, df: Any, *, max_rows: int = 300) -> DocumentTable:
+    """Build a DocumentTable with BOTH markdown (RAG) and structured records (computation).
+
+    Shared by every parser that emits tables (tabular, Word, PowerPoint) so the dual
+    representation is produced identically everywhere.
+    """
+    return DocumentTable(
+        name=name,
+        markdown=df.head(max_rows).to_markdown(index=False),
+        columns=[TableColumn(name=str(c), dtype=str(df[c].dtype)) for c in df.columns],
+        records=df.to_dict(orient="records"),
+        n_rows=len(df),
+        n_cols=len(df.columns),
+    )
 
 
 @dataclass

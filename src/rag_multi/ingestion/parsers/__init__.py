@@ -21,12 +21,14 @@ from rag_multi.ingestion.parsers.base import (
 )
 from rag_multi.ingestion.parsers.image import ImageParser
 from rag_multi.ingestion.parsers.pdf import PdfParser
+from rag_multi.ingestion.parsers.pptx import PptxParser
 from rag_multi.ingestion.parsers.tabular import CsvParser, ExcelParser
+from rag_multi.ingestion.parsers.word import WordParser
 
 __all__ = [
     "DocumentParser", "DocumentSegment", "DocumentTable", "ParseContext",
     "ParserRegistry", "UnifiedDocument", "UnsupportedFileTypeError",
-    "PdfParser", "ImageParser", "CsvParser", "ExcelParser",
+    "PdfParser", "ImageParser", "CsvParser", "ExcelParser", "WordParser", "PptxParser",
     "default_registry",
 ]
 
@@ -39,5 +41,6 @@ def default_registry() -> ParserRegistry:
     registry.register(ImageParser())
     registry.register(ExcelParser())
     registry.register(CsvParser())
-    # Phase 4 will add: registry.register(WordParser()); registry.register(PptxParser())
+    registry.register(WordParser())
+    registry.register(PptxParser())
     return registry
