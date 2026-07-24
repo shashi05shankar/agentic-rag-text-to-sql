@@ -9,19 +9,19 @@ preserves them in full, and answers natural-language questions over **one docume
 with **conversational memory**, **source citations**, and **confidence scoring**.
 
 <p>
-  <img alt="Python" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white">
-  <img alt="FastAPI" src="https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white">
-  <img alt="Streamlit" src="https://img.shields.io/badge/UI-Streamlit-FF4B4B?logo=streamlit&logoColor=white">
-  <img alt="LangGraph" src="https://img.shields.io/badge/Orchestration-LangGraph-1C3C3C">
-  <img alt="ChromaDB" src="https://img.shields.io/badge/Vectors-ChromaDB-FCB000">
-  <img alt="Groq" src="https://img.shields.io/badge/LLM-Groq%20Llama%203.3-F55036">
-  <img alt="Gemini" src="https://img.shields.io/badge/Vision%20%26%20Embeddings-Gemini-4285F4?logo=google&logoColor=white">
+  <a href="https://www.python.org/"><img alt="Python" src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white"></a>
+  <a href="https://fastapi.tiangolo.com/"><img alt="FastAPI" src="https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white"></a>
+  <a href="https://streamlit.io/"><img alt="Streamlit" src="https://img.shields.io/badge/UI-Streamlit-FF4B4B?logo=streamlit&logoColor=white"></a>
+  <a href="https://www.langchain.com/langgraph"><img alt="LangGraph" src="https://img.shields.io/badge/Orchestration-LangGraph-1C3C3C"></a>
+  <a href="https://www.trychroma.com/"><img alt="ChromaDB" src="https://img.shields.io/badge/Vectors-ChromaDB-FCB000"></a>
+  <a href="https://groq.com/"><img alt="Groq" src="https://img.shields.io/badge/LLM-Groq%20Llama%203.3-F55036"></a>
+  <a href="https://ai.google.dev/"><img alt="Gemini" src="https://img.shields.io/badge/Vision%20%26%20Embeddings-Gemini-4285F4?logo=google&logoColor=white"></a>
 </p>
 <p>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-87%20passing-brightgreen">
-  <img alt="Coverage" src="https://img.shields.io/badge/test%20mode-hermetic%20(no%20keys%2Fnetwork)-brightgreen">
-  <img alt="Architecture" src="https://img.shields.io/badge/design-Open%2FClosed%20%C2%B7%20SOLID-blueviolet">
-  <img alt="License" src="https://img.shields.io/badge/license-MIT-lightgrey">
+  <a href="#16-testing"><img alt="Tests" src="https://img.shields.io/badge/tests-87%20passing-brightgreen"></a>
+  <a href="#16-testing"><img alt="Coverage" src="https://img.shields.io/badge/test%20mode-hermetic%20(no%20keys%2Fnetwork)-brightgreen"></a>
+  <a href="#9-parser-architecture"><img alt="Architecture" src="https://img.shields.io/badge/design-Open%2FClosed%20%C2%B7%20SOLID-blueviolet"></a>
+  <a href="https://opensource.org/licenses/MIT"><img alt="License" src="https://img.shields.io/badge/license-MIT-lightgrey"></a>
 </p>
 
 </div>
