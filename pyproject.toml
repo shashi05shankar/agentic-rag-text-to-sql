@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "multimodal-document-intelligence"
+version = "0.1.0"
+description = "Multimodal document intelligence: vision extraction + RAG that explains financial charges with grounded citations."
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{ name = "shashi05shankar" }]
+
+# Deps are added per phase so the scaffold stays lean and importable without the full stack.
+# Optional eval extra (Phase 6): `ragas`, `langsmith` — see [project.optional-dependencies].
+# Optional: `docling` — layout-aware parser backend (heavy ML stack); pip install to
+# enable rag_multi.ingestion.parser's docling backend. PyMuPDF backend is the default.
+dependencies = [
+    # Phase 0 — core
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+    "pyyaml>=6.0",
+    "python-dotenv>=1.0",
+    "langchain-core>=0.3",
+    "langchain-groq>=0.2",       # ChatGroq — Llama 4 Scout (vision + reasoning)
+    "langchain-google-genai>=2.0",  # embeddings only (Groq has no embeddings API)
+    # Phase 1 — synthetic-document generation & rendering
+    "reportlab>=4.0",            # structured record -> PDF
+    "pymupdf>=1.24",             # PDF -> PNG rasterization + text parsing backend
+    # Phase 2 — warehouse
+    "duckdb>=1.0",               # dev warehouse (Postgres seam for prod)
+    # Phase 3 — RAG vector index
+    "chromadb>=1.0",             # dev vector store (Qdrant seam for prod)
+    # Phase 4 — agent orchestration
+    "langgraph>=1.0",            # hand-assembled StateGraph agent loop
+    # Phase 5 — API + UI
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "python-multipart>=0.0.9",   # form/file uploads
+    "httpx>=0.27",               # UI -> API client
+    "streamlit>=1.40",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+docling = ["docling>=2.0"]       # optional layout-aware parser backend (heavy ML stack)
+eval = ["ragas>=0.2", "datasets>=2.0", "langsmith>=0.1"]  # Phase 6 live evaluation
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q"

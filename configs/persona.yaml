@@ -1,0 +1,65 @@
+# Synthetic persona + vendor catalog for RAG_MULTI. 100% fictional — no real people,
+# accounts, or businesses. Drives the Phase 1 document generator.
+
+cardholder:
+  name: Jordan Rivera
+  address: "482 Larkspur Lane, Apt 6C, Brightwater, OR 97008"
+  email: jordan.rivera@example.com
+
+card:
+  issuer: Meridian Trust Bank
+  product: Meridian Trust Visa Signature
+  last4: "5027"
+
+# Vendors the cardholder transacts with. `kind` seeds the transaction type;
+# `amount` is a [min, max] range the generator samples (USD).
+vendors:
+  - name: NimbusCloud
+    category: SaaS / Cloud
+    kind: subscription
+    amount: [18.00, 42.00]
+  - name: Streamly
+    category: Entertainment
+    kind: subscription
+    amount: [9.99, 19.99]
+  - name: LoftDesk Pro
+    category: Software
+    kind: subscription
+    amount: [12.00, 24.00]
+  - name: FreshCart Market
+    category: Groceries
+    kind: purchase
+    amount: [24.50, 142.00]
+  - name: Volt Rideshare
+    category: Transport
+    kind: purchase
+    amount: [8.25, 37.60]
+  - name: Corner Fuel & Go
+    category: Fuel
+    kind: purchase
+    amount: [31.00, 78.00]
+  - name: Bluepeak Outdoors
+    category: Retail
+    kind: purchase
+    amount: [45.00, 220.00]
+  - name: SkyMiles Air
+    category: Travel
+    kind: purchase
+    amount: [180.00, 640.00]
+    foreign: true            # eligible to trigger a foreign-transaction fee
+  - name: Tavola Trattoria
+    category: Dining
+    kind: purchase
+    amount: [28.00, 96.00]
+  - name: Aurora Books
+    category: Retail
+    kind: purchase
+    amount: [14.00, 58.00]
+
+# Policy knobs the generator + renderer use.
+policy:
+  tax_rate: 0.0875                 # sales tax applied to invoices/receipts
+  foreign_transaction_fee_rate: 0.03
+  late_fee: 39.00
+  minimum_payment_rate: 0.02       # of new balance
+  currency: USD

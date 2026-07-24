@@ -1,0 +1,30 @@
+# RAG_MULTI default settings. Env vars override these (prefix RAG_MULTI_, nested via `__`).
+# See src/rag_multi/core/config.py for the schema.
+
+app:
+  name: rag_multi
+  log_level: INFO
+
+llm:
+  # Groq text model for agent reasoning + tool calling.
+  # (This account has no Groq vision model, so vision runs on Gemini — see `vision`.)
+  provider: groq
+  model: llama-3.3-70b-versatile
+  temperature: 0.0
+  max_tokens: 2048
+  # Faster/cheaper alternative for reasoning: llama-3.1-8b-instant
+
+vision:
+  # Gemini is natively multimodal and reads the document images for extraction.
+  provider: google
+  model: gemini-2.5-flash
+  temperature: 0.0
+
+embeddings:
+  # Groq has no embeddings API, so this stays on Gemini.
+  provider: google            # google | fake
+  model: gemini-embedding-001
+
+resilience:
+  groq_rpm: 30                 # client-side request/min cap for Groq
+  gemini_embed_rpd: 1000       # daily-cap guard for the Gemini embedding path
