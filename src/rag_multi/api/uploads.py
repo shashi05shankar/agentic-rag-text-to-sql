@@ -19,7 +19,12 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from rag_multi.agents.document_qa import DocumentAnswer, DocumentQAAgent
-from rag_multi.api.deps import get_document_store, require_ingest_deps, require_qa_model
+from rag_multi.api.deps import (
+    get_checkpointer,
+    get_document_store,
+    require_ingest_deps,
+    require_qa_model,
+)
 from rag_multi.api.schemas import AskRequest, UploadSummary
 from rag_multi.documents.ingest import ingest_file
 from rag_multi.ingestion.document import IngestedDocument, UnsupportedFileTypeError
@@ -83,10 +88,16 @@ def ask_document(
     req: AskRequest,
     store=Depends(get_document_store),
     model=Depends(require_qa_model),
+    checkpointer=Depends(get_checkpointer),
 ) -> DocumentAnswer:
-    """Answer a question about an ingested document using structured + retrieved chunks."""
+    """Answer a question about an ingested document using structured + retrieved chunks.
+
+    With a `session_id`, the conversation is remembered (per session+document), so
+    follow-up questions resolve against earlier turns.
+    """
     stored = store.get(doc_id)
     if stored is None:
         raise HTTPException(status_code=404, detail=f"Unknown document: {doc_id!r}")
-    agent = DocumentQAAgent(model, stored.index, stored.document)
-    return agent.answer(req.question)
+    agent = DocumentQAAgent(model, stored.index, stored.document, checkpointer=checkpointer)
+    thread_id = f"{req.session_id}:{doc_id}" if req.session_id else None
+    return agent.answer(req.question, thread_id=thread_id)

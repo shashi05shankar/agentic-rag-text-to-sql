@@ -55,3 +55,37 @@ def test_reports_empty_sources_when_index_empty() -> None:
     result = DocumentQAAgent(model, empty, doc).answer("anything?")
     assert result.retrieved == 0
     assert result.sources == []
+
+
+def test_conversation_memory_threads_prior_turns() -> None:
+    from langgraph.checkpoint.memory import MemorySaver
+
+    doc, index = _document_and_index()
+    model = ScriptedModel([
+        AIMessage(content="The seller is FreshCart Market."),
+        AIMessage(content="Their GST number is 22AAAAA0000A1Z5."),
+    ])
+    agent = DocumentQAAgent(model, index, doc, checkpointer=MemorySaver())
+
+    r1 = agent.answer("Who is the seller?", thread_id="t1")
+    r2 = agent.answer("What is their GST number?", thread_id="t1")
+
+    assert "FreshCart" in r1.answer
+    assert "22AAAAA" in r2.answer
+    # The 2nd generation saw the 1st turn (human + AI) — proof of memory.
+    joined = " ".join(str(getattr(m, "content", "")) for m in model.calls[1])
+    assert "Who is the seller?" in joined
+    assert "FreshCart Market" in joined
+
+
+def test_without_thread_id_no_memory() -> None:
+    from langgraph.checkpoint.memory import MemorySaver
+
+    doc, index = _document_and_index()
+    model = ScriptedModel([AIMessage(content="A."), AIMessage(content="B.")])
+    agent = DocumentQAAgent(model, index, doc, checkpointer=MemorySaver())
+
+    agent.answer("First question")   # no thread_id -> one-shot
+    agent.answer("Second question")  # no thread_id -> no carried memory
+    joined = " ".join(str(getattr(m, "content", "")) for m in model.calls[1])
+    assert "First question" not in joined

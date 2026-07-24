@@ -55,3 +55,4 @@ class UploadSummary(BaseModel):
 
 class AskRequest(BaseModel):
     question: str
+    session_id: str | None = None   # stable id -> continuing conversation memory

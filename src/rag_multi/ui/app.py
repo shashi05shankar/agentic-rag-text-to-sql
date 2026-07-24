@@ -9,6 +9,7 @@ be running: uvicorn rag_multi.api.app:app
 from __future__ import annotations
 
 import os
+from uuid import uuid4
 
 import streamlit as st
 
@@ -81,6 +82,7 @@ def _explain_view(client: ApiClient) -> None:
 
 
 def _document_qa_view(client: ApiClient) -> None:
+    st.session_state.setdefault("session_id", uuid4().hex)
     st.write(
         "Upload a **PDF or image**. The whole document is preserved, indexed, and made "
         "searchable — then ask anything that appears in it (invoice number, GST number, "
@@ -121,23 +123,48 @@ def _document_qa_view(client: ApiClient) -> None:
         client.delete_document(doc_id)
         st.rerun()
 
-    question = st.text_input(
-        "Ask about this document", key="doc_question",
-        placeholder="What is the invoice number? / What is the GST number? / Summarize this.")
-    if st.button("Ask", key="doc_ask", type="primary") and question:
-        try:
-            with st.spinner("Searching the document…"):
-                result = client.ask_document(doc_id, question)
-        except ApiError as exc:
-            st.error(exc.detail)
-            return
-        st.markdown("### Answer")
-        st.write(result["answer"])
-        st.caption(f"retrieved {result.get('retrieved', 0)} passages · "
-                   f"{result.get('processing_time_s', 0)}s")
-        if result.get("sources"):
-            st.markdown("**Sources**")
-            for s in result["sources"]:
+    # --- conversation (ChatGPT-style; persists in session_state, per document) ---
+    st.markdown("#### Chat")
+    chats: dict = st.session_state.setdefault("chats", {})
+    history: list = chats.setdefault(doc_id, [])
+
+    for msg in history:
+        with st.chat_message(msg["role"]):
+            st.write(msg["content"])
+            _render_meta(msg)
+
+    question = st.chat_input("Ask about this document (follow-up questions are remembered)…")
+    if question:
+        history.append({"role": "user", "content": question})
+        with st.chat_message("user"):
+            st.write(question)
+        with st.chat_message("assistant"):
+            try:
+                with st.spinner("Searching the document…"):
+                    result = client.ask_document(
+                        doc_id, question, session_id=st.session_state["session_id"])
+            except ApiError as exc:
+                st.error(exc.detail)
+                return
+            st.write(result["answer"])
+            entry = {
+                "role": "assistant", "content": result["answer"],
+                "retrieved": result.get("retrieved", 0),
+                "processing_time_s": result.get("processing_time_s", 0),
+                "sources": result.get("sources", []),
+            }
+            _render_meta(entry)
+        history.append(entry)
+
+
+def _render_meta(msg: dict) -> None:
+    if msg["role"] != "assistant":
+        return
+    st.caption(f"retrieved {msg.get('retrieved', 0)} passages · "
+               f"{msg.get('processing_time_s', 0)}s")
+    if msg.get("sources"):
+        with st.expander("Sources"):
+            for s in msg["sources"]:
                 page = f"p.{s['page']}" if s.get("page") else "p.?"
                 st.markdown(f"- `{page}` · score {s['score']} — {s['snippet']}")
 

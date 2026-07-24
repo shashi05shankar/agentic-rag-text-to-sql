@@ -65,9 +65,11 @@ class ApiClient:
     def list_uploads(self) -> list[dict[str, Any]]:
         return self._unwrap(self._client.get("/api/v1/uploads"))
 
-    def ask_document(self, doc_id: str, question: str) -> dict[str, Any]:
+    def ask_document(self, doc_id: str, question: str,
+                     session_id: str | None = None) -> dict[str, Any]:
         return self._unwrap(self._client.post(
-            f"/api/v1/uploads/{doc_id}/ask", json={"question": question}))
+            f"/api/v1/uploads/{doc_id}/ask",
+            json={"question": question, "session_id": session_id}))
 
     def delete_document(self, doc_id: str) -> dict[str, Any]:
         return self._unwrap(self._client.delete(f"/api/v1/uploads/{doc_id}"))

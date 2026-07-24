@@ -31,6 +31,11 @@ def get_document_store(request: Request) -> Any:
     return request.app.state.document_store
 
 
+def get_checkpointer(request: Request) -> Any:
+    """The shared LangGraph checkpointer holding conversation memory (per thread_id)."""
+    return request.app.state.checkpointer
+
+
 def require_ingest_deps(request: Request) -> tuple[Any, Any, Any]:
     """Return (embeddings, vision_model, extractor) for ingestion, or 503.
 

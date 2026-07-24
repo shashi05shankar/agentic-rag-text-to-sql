@@ -12,6 +12,7 @@ import threading
 from pathlib import Path
 
 from fastapi import FastAPI
+from langgraph.checkpoint.memory import MemorySaver
 
 from rag_multi import __version__
 from rag_multi.api.catalog import Catalog
@@ -31,6 +32,7 @@ def create_app(data_dir: Path | None = None, index_dir: Path | None = None) -> F
     app.state.retriever = None
     app.state.retriever_lock = threading.Lock()
     app.state.document_store = DocumentStore()
+    app.state.checkpointer = MemorySaver()   # conversation memory (per thread_id)
 
     app.include_router(router, prefix="/api/v1")
     app.include_router(uploads_router, prefix="/api/v1")

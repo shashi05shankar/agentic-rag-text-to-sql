@@ -70,6 +70,36 @@ def test_ingest_library_ask_and_delete(tmp_path) -> None:
         app.dependency_overrides.clear()
 
 
+def test_conversation_memory_across_requests(tmp_path) -> None:
+    app = create_app()
+    shared = ScriptedModel([
+        AIMessage(content="The seller is FreshCart Market."),
+        AIMessage(content="Their GST number is 22AAAAA0000A1Z5."),
+    ])
+    app.dependency_overrides[deps.require_ingest_deps] = lambda: (
+        DeterministicFakeEmbeddings(), None, None)
+    app.dependency_overrides[deps.require_qa_model] = lambda: shared
+    client = TestClient(app)
+    try:
+        doc_id = client.post(
+            "/api/v1/uploads",
+            files={"file": ("invoice.pdf", _pdf_bytes(tmp_path), "application/pdf")}).json()["doc_id"]
+
+        r1 = client.post(f"/api/v1/uploads/{doc_id}/ask",
+                         json={"question": "Who is the seller?", "session_id": "s1"})
+        r2 = client.post(f"/api/v1/uploads/{doc_id}/ask",
+                         json={"question": "What is their GST number?", "session_id": "s1"})
+        assert r1.status_code == 200 and r2.status_code == 200
+        assert "22AAAAA" in r2.json()["answer"]
+
+        # Memory persisted across the two HTTP requests (same session_id).
+        joined = " ".join(str(getattr(m, "content", "")) for m in shared.calls[1])
+        assert "Who is the seller?" in joined
+        assert "FreshCart Market" in joined
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_ask_unknown_document_404() -> None:
     app = create_app()
     client = _client_with_overrides(app)
