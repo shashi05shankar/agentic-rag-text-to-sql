@@ -14,7 +14,7 @@ with **conversational memory**, **source citations**, and **confidence scoring**
   <a href="https://streamlit.io/"><img alt="Streamlit" src="https://img.shields.io/badge/UI-Streamlit-FF4B4B?logo=streamlit&logoColor=white"></a>
   <a href="https://www.langchain.com/langgraph"><img alt="LangGraph" src="https://img.shields.io/badge/Orchestration-LangGraph-1C3C3C"></a>
   <a href="https://www.trychroma.com/"><img alt="ChromaDB" src="https://img.shields.io/badge/Vectors-ChromaDB-FCB000"></a>
-  <a href="https://groq.com/"><img alt="Groq" src="https://img.shields.io/badge/LLM-Groq%20Llama%203.3-F55036"></a>
+  <a href="https://groq.com/"><img alt="Groq" src="https://img.shields.io/badge/LLM-Groq%20gpt--oss--120b-F55036"></a>
   <a href="https://ai.google.dev/"><img alt="Gemini" src="https://img.shields.io/badge/Vision%20%26%20Embeddings-Gemini-4285F4?logo=google&logoColor=white"></a>
 </p>
 <p>
@@ -57,6 +57,35 @@ with **conversational memory**, **source citations**, and **confidence scoring**
 25. [Acknowledgements](#25-acknowledgements)
 
 ---
+
+## Enterprise agentic mode
+
+A LangGraph router sends each question to **document RAG**, a **guarded Text-to-SQL agent**, or both.
+
+```mermaid
+flowchart LR
+    Q[Question] --> R{Router<br/>LLM + keyword fallback}
+    R -->|policy / document| H[Hybrid retrieval<br/>BM25 + FAISS → RRF → cross-encoder]
+    R -->|numbers / lists| S[Text-to-SQL<br/>schema-aware prompt]
+    S --> G{SQL guard<br/>sqlglot AST}
+    G -->|blocked / DB error| S
+    G -->|SELECT only| D[(PostgreSQL<br/>read-only role)]
+    R -->|both| H
+    H --> C[Compose grounded answer<br/>+ citations]
+    D --> C
+```
+
+| Piece | Where |
+|---|---|
+| Router agent with conversation memory | `src/rag_multi/enterprise/agent.py` |
+| Hybrid retrieval (BM25, FAISS, RRF, reranker) | `src/rag_multi/enterprise/retrieval/` |
+| Text-to-SQL, schema catalog, guardrails, backends | `src/rag_multi/enterprise/sql/` |
+| Read-only Postgres role + seed | `docker/postgres/init.sql`, `scripts/seed_postgres.py` |
+| Evaluation (retrieval ablation, SQL accuracy, faithfulness) | `scripts/eval_enterprise.py` |
+
+API: `POST /api/v1/enterprise/ask`. **Measured results, and what is not yet verified, are in
+[ENTERPRISE_RESULTS.md](ENTERPRISE_RESULTS.md)** — including that BM25 fusion did not beat
+vector-only retrieval on the small test set, while the cross-encoder raised Recall@4 from 0.83 to 0.96.
 
 ## 1. Project Overview
 
@@ -247,7 +276,7 @@ seams, and **87 hermetic tests** that run with **no API keys and no network**.
    ║   pipeline   └──────────────────────────┘    (MemorySaver + thread_id)              ║
    ║      │                                                                              ║
    ║      ▼                                                                              ║
-   ║   Groq  Llama-3.3-70B  ──►  Grounded Answer  +  Citations  +  Confidence            ║
+   ║   Groq  gpt-oss-120b  ──►  Grounded Answer  +  Citations  +  Confidence            ║
    ╚════════════════════════════════════════════════════════════════════════════════════╝
 ```
 
@@ -289,7 +318,7 @@ A step-by-step trace, from a file landing on the server to an answer returning t
    structured summary if present) into the prompt.
 10. **Memory.** If a `thread_id` is present, the checkpointer restores the prior conversation so the
     LLM sees earlier turns; the new turn is persisted.
-11. **Generation.** **Groq Llama-3.3-70B** answers *only* from the provided passages.
+11. **Generation.** **Groq gpt-oss-120b** answers *only* from the provided passages.
 12. **Post-processing.** The system computes **confidence** (top passage similarity), assembles
     **citations** (document · page · snippet · score), and returns a typed response with **processing
     time**.
@@ -375,7 +404,7 @@ Each choice is a deliberate engineering decision, not a default.
 
 | Layer | Technology | Why it was chosen |
 |---|---|---|
-| **Reasoning LLM** | **Groq — Llama-3.3-70B** | Extremely low-latency inference; a strong open-weight model for grounded reasoning over retrieved context. Groq's speed makes multi-turn chat feel instant. |
+| **Reasoning LLM** | **Groq — gpt-oss-120b** | Extremely low-latency inference; a strong open-weight model for grounded reasoning over retrieved context. Groq's speed makes multi-turn chat feel instant. |
 | **Vision model** | **Google Gemini 2.5 Flash** | Natively multimodal; reads images and scanned pages and returns structured Markdown. Used precisely where a text layer is absent. |
 | **Embeddings** | **Gemini `gemini-embedding-001`** | High-quality semantic embeddings that make retrieval accurate. (The stack is a deliberate hybrid: Groq for reasoning, Gemini for vision + embeddings.) |
 | **Vector DB** | **ChromaDB** | Simple to run locally, first-class **metadata filtering** (the key to single-collection multi-document retrieval), and a clean path to Qdrant in production. |
@@ -880,7 +909,7 @@ parser layer** — the structured interface is the stable hook.
 
 <br>
 
-No single provider was best at everything on the target setup: the reasoning model (Groq Llama-3.3-70B)
+No single provider was best at everything on the target setup: the reasoning model (Groq gpt-oss-120b)
 is fast and strong at grounded text reasoning but has no vision or embeddings on this account; Gemini is
 natively multimodal and provides high-quality embeddings. Rather than compromise, the LLM/vision/embedding
 providers are **independent, injectable seams** — so the stack uses the best tool for each job and can
