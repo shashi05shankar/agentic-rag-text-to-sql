@@ -27,7 +27,7 @@ from rag_multi.rag.retriever import DEFAULT_INDEX_DIR
 
 
 def create_app(data_dir: Path | None = None, index_dir: Path | None = None) -> FastAPI:
-    app = FastAPI(title="Enterprise RAG", version=__version__)
+    app = FastAPI(title="Agentic RAG + Text-to-SQL", version=__version__)
     app.state.catalog = Catalog.load(data_dir)
     app.state.index_dir = index_dir or DEFAULT_INDEX_DIR
     app.state.retriever = None

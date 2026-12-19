@@ -1,6 +1,6 @@
 <div align="center">
 
-# 📄 Enterprise RAG
+# 📄 Agentic RAG + Text-to-SQL
 
 ### Agentic RAG + Text-to-SQL over your documents and data — grounded, cited, and guarded.
 
@@ -112,7 +112,7 @@ in ways that matter for real work:
 
 ### How this platform is different
 
-The **Enterprise RAG** was engineered to remove every one of those
+**This platform** was engineered to remove every one of those
 limitations, as a series of deliberate architectural decisions rather than a single prompt:
 
 - **Multimodal ingestion.** A pluggable parser layer turns *any* supported file type — PDF, image,
@@ -350,7 +350,7 @@ and the hard case accurate.
 The codebase is layered so that each concern is isolated and independently testable.
 
 ```
-enterprise-rag/
+agentic-rag-text-to-sql/
 ├── src/rag_multi/
 │   ├── core/            # Cross-cutting seams: config, logging, resilience,
 │   │                    #   LLM (Groq), vision (Gemini), embeddings (Gemini/fake)
@@ -712,8 +712,8 @@ live embedding / vision / LLM calls.
 
 ```bash
 # 1. Clone
-git clone <your-repo-url> enterprise-rag
-cd enterprise-rag
+git clone https://github.com/shashi05shankar/agentic-rag-text-to-sql.git
+cd agentic-rag-text-to-sql
 
 # 2. Create a virtual environment (Python 3.12+)
 python -m venv .venv
@@ -993,7 +993,7 @@ Built with these excellent open-source and platform projects:
 
 <div align="center">
 <br>
-<strong>Enterprise RAG</strong><br>
+<strong>Agentic RAG + Text-to-SQL</strong><br>
 <em>Upload anything. Ask anything. Get grounded, cited answers you can trust.</em>
 <br><br>
 ⭐ If this project is useful or interesting, consider starring the repository.
