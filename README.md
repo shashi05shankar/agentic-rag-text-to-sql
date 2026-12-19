@@ -1,8 +1,8 @@
 <div align="center">
 
-# 📄 Multimodal Document Intelligence Platform
+# 📄 Enterprise RAG
 
-### Upload anything. Ask anything. Get grounded, cited answers you can trust.
+### Agentic RAG + Text-to-SQL over your documents and data — grounded, cited, and guarded.
 
 An enterprise-grade AI platform that ingests **PDFs, images, spreadsheets, and Office documents**,
 preserves them in full, and answers natural-language questions over **one document or many at once** —
@@ -350,7 +350,7 @@ and the hard case accurate.
 The codebase is layered so that each concern is isolated and independently testable.
 
 ```
-multimodal-document-intelligence/
+enterprise-rag/
 ├── src/rag_multi/
 │   ├── core/            # Cross-cutting seams: config, logging, resilience,
 │   │                    #   LLM (Groq), vision (Gemini), embeddings (Gemini/fake)
@@ -712,8 +712,8 @@ live embedding / vision / LLM calls.
 
 ```bash
 # 1. Clone
-git clone <your-repo-url> multimodal-document-intelligence
-cd multimodal-document-intelligence
+git clone <your-repo-url> enterprise-rag
+cd enterprise-rag
 
 # 2. Create a virtual environment (Python 3.12+)
 python -m venv .venv
