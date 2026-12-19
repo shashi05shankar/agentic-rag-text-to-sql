@@ -79,3 +79,6 @@ desktop.ini
 # ---------------------------------------------------------------------------
 *.log
 .cache/
+
+# Personal interview-prep notes (kept locally, not published)
+PROJECT_INTERVIEW_AUDIT.md

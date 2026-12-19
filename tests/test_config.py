@@ -8,7 +8,7 @@ def test_yaml_defaults_load() -> None:
     settings = Settings()
     # Values come from configs/default.yaml, not just field defaults.
     assert settings.llm.provider == "groq"
-    assert settings.llm.model == "llama-3.3-70b-versatile"
+    assert settings.llm.model == "openai/gpt-oss-120b"
     assert settings.vision.provider == "google"
     assert settings.vision.model == "gemini-2.5-flash"
     assert settings.embeddings.provider == "google"

@@ -47,7 +47,7 @@ class LLMSettings(BaseModel):
     model available on this account, so document vision runs on Gemini (see VisionSettings)."""
 
     provider: Literal["groq"] = "groq"
-    model: str = "llama-3.3-70b-versatile"
+    model: str = "openai/gpt-oss-120b"
     temperature: float = 0.0
     max_tokens: int = 2048
 
@@ -65,8 +65,9 @@ class EmbeddingSettings(BaseModel):
     """Embeddings run on Gemini — Groq exposes no embeddings API. `fake` yields a
     deterministic offline embedder for hermetic tests."""
 
-    provider: Literal["google", "fake"] = "google"
+    provider: Literal["google", "fake", "local"] = "google"
     model: str = "gemini-embedding-001"
+    local_model: str = "sentence-transformers/all-MiniLM-L6-v2"   # used when provider == "local"
 
 
 class ResilienceSettings(BaseModel):

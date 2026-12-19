@@ -9,7 +9,7 @@ llm:
   # Groq text model for agent reasoning + tool calling.
   # (This account has no Groq vision model, so vision runs on Gemini — see `vision`.)
   provider: groq
-  model: llama-3.3-70b-versatile
+  model: openai/gpt-oss-120b   # llama-3.3-70b-versatile was retired on this key
   temperature: 0.0
   max_tokens: 2048
   # Faster/cheaper alternative for reasoning: llama-3.1-8b-instant
@@ -22,7 +22,7 @@ vision:
 
 embeddings:
   # Groq has no embeddings API, so this stays on Gemini.
-  provider: google            # google | fake
+  provider: google            # google | fake | local (sentence-transformers, offline)
   model: gemini-embedding-001
 
 resilience:

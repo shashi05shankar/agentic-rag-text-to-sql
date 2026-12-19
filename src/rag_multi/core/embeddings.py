@@ -52,10 +52,31 @@ class DeterministicFakeEmbeddings(Embeddings):
         return self._vector(text)
 
 
+class LocalEmbeddings(Embeddings):
+    """sentence-transformers embedder that runs fully offline once the model is cached."""
+
+    def __init__(self, model_name: str) -> None:
+        self._name = model_name
+        self._model: Any = None
+
+    def _load(self) -> Any:
+        if self._model is None:
+            from sentence_transformers import SentenceTransformer
+
+            self._model = SentenceTransformer(self._name)
+        return self._model
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return self._load().encode(texts, normalize_embeddings=True).tolist()
+
+    def embed_query(self, text: str) -> list[float]:
+        return self.embed_documents([text])[0]
+
+
 def embeddings_available(settings: Settings | None = None) -> bool:
     """True if the configured embedder can be built. `fake` is always available."""
     settings = settings or get_settings()
-    if settings.embeddings.provider == "fake":
+    if settings.embeddings.provider in ("fake", "local"):
         return True
     return bool(os.getenv(GOOGLE_API_KEY_ENV))
 
@@ -70,6 +91,9 @@ def build_embeddings(*, settings: Settings | None = None) -> Any:
 
     if provider == "fake":
         return DeterministicFakeEmbeddings(size=_FAKE_EMBEDDING_DIM)
+
+    if provider == "local":
+        return LocalEmbeddings(settings.embeddings.local_model)
 
     if provider == "google":
         if not os.getenv(GOOGLE_API_KEY_ENV):

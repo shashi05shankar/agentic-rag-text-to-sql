@@ -42,6 +42,13 @@ dependencies = [
     "pandas>=2.0",               # Excel/CSV dataframes
     "openpyxl>=3.1",             # .xlsx reader
     "tabulate>=0.9",             # dataframe -> markdown tables
+    # Enterprise agentic RAG — hybrid retrieval + guarded Text-to-SQL
+    "faiss-cpu>=1.8",            # dense vector index
+    "rank-bm25>=0.2.2",          # lexical retrieval
+    "sentence-transformers>=3.0",  # cross-encoder reranker + optional local embeddings
+    "numpy>=1.26",
+    "sqlglot>=25.0",             # SQL AST validation (guardrails)
+    "psycopg[binary]>=3.1",      # PostgreSQL driver
     # Enterprise Phase 4 — office document parsers
     "python-docx>=1.1",          # Word (.docx)
     "python-pptx>=1.0",          # PowerPoint (.pptx)
