@@ -13,12 +13,16 @@ services:
   init:
     build: .
     env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
     volumes:
       - data:/app/data
     command: >
       sh -c "python scripts/generate_data.py --out data/synthetic &&
              python scripts/extract.py --no-extract &&
-             python scripts/build_index.py"
+             python scripts/build_index.py &&
+             python scripts/seed_postgres.py --dsn postgresql://rag_multi:rag_multi@postgres:5432/rag_multi"
 
   api:
     build: .
@@ -27,6 +31,12 @@ services:
       - "8000:8000"
     volumes:
       - data:/app/data
+    environment:
+      # Agent connects as the SELECT-only role; comment out to use the DuckDB warehouse instead.
+      RAG_MULTI_PG_DSN: postgresql://rag_readonly:rag_readonly@postgres:5432/rag_multi
+    depends_on:
+      postgres:
+        condition: service_healthy
     command: uvicorn rag_multi.api.app:app --host 0.0.0.0 --port 8000
 
   ui:
@@ -42,18 +52,23 @@ services:
       - data:/app/data
     command: streamlit run src/rag_multi/ui/app.py --server.port 8501 --server.address 0.0.0.0
 
-  # --- production backend seams (opt-in: `docker compose --profile prod up`) ---
+  # --- Postgres (Text-to-SQL database) is default; Qdrant stays opt-in (`--profile prod`) ---
   postgres:
     image: postgres:16-alpine
-    profiles: ["prod"]
     environment:
-      POSTGRES_USER: rag_multi
+      POSTGRES_USER: rag_multi          # owner: loads data (scripts/seed_postgres.py)
       POSTGRES_PASSWORD: rag_multi
       POSTGRES_DB: rag_multi
     ports:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      # first start only: creates tables + the SELECT-only `rag_readonly` role the agent uses
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rag_multi -d rag_multi"]
+      interval: 5s
+      retries: 10
 
   qdrant:
     image: qdrant/qdrant:latest

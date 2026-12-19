@@ -16,6 +16,7 @@ from langgraph.checkpoint.memory import MemorySaver
 
 from rag_multi import __version__
 from rag_multi.api.catalog import Catalog
+from rag_multi.api.enterprise import router as enterprise_router
 from rag_multi.api.routes import router
 from rag_multi.api.schemas import HealthResponse
 from rag_multi.api.uploads import router as uploads_router
@@ -30,12 +31,14 @@ def create_app(data_dir: Path | None = None, index_dir: Path | None = None) -> F
     app.state.catalog = Catalog.load(data_dir)
     app.state.index_dir = index_dir or DEFAULT_INDEX_DIR
     app.state.retriever = None
+    app.state.enterprise_agent = None
     app.state.retriever_lock = threading.Lock()
     app.state.document_store = DocumentStore()
     app.state.checkpointer = MemorySaver()   # conversation memory (per thread_id)
 
     app.include_router(router, prefix="/api/v1")
     app.include_router(uploads_router, prefix="/api/v1")
+    app.include_router(enterprise_router, prefix="/api/v1")
 
     @app.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:
