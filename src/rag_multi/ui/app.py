@@ -24,7 +24,7 @@ def _client(base_url: str) -> ApiClient:
 
 def main() -> None:
     st.set_page_config(page_title="Charge Explainer", page_icon="💳", layout="wide")
-    st.title("Multimodal Document Intelligence Platform")
+    st.title("Enterprise RAG")
     st.caption("Chat with PDFs, Images, Excel, CSV, Word, and PowerPoint using Vision AI, RAG, and Conversational Memory.")
 
     base_url = st.sidebar.text_input("API base URL", value=_DEFAULT_API)

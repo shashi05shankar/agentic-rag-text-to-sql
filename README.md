@@ -112,7 +112,7 @@ in ways that matter for real work:
 
 ### How this platform is different
 
-The **Multimodal Document Intelligence Platform** was engineered to remove every one of those
+The **Enterprise RAG** was engineered to remove every one of those
 limitations, as a series of deliberate architectural decisions rather than a single prompt:
 
 - **Multimodal ingestion.** A pluggable parser layer turns *any* supported file type — PDF, image,
@@ -993,7 +993,7 @@ Built with these excellent open-source and platform projects:
 
 <div align="center">
 <br>
-<strong>Multimodal Document Intelligence Platform</strong><br>
+<strong>Enterprise RAG</strong><br>
 <em>Upload anything. Ask anything. Get grounded, cited answers you can trust.</em>
 <br><br>
 ⭐ If this project is useful or interesting, consider starring the repository.
